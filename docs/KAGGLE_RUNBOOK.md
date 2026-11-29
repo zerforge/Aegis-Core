@@ -173,3 +173,78 @@ back. Scoring: `python scripts/score_blind_review.py --key blind_key.json --scor
 regenerated exactly, so it does not need to be stored by the owner.
 The JSON records `commit_hash_source` (should read `pinned_arg`), `hit_eos`, and per-text heuristics
 (`cjk_ratio`, `id_stopword_share`, `distinct_3gram_ratio`); heuristics are aids, not quality scores.
+
+# Step 5: confabulation (layer 6) and refusal baseline (layer 4) for the candidate base models
+
+Both are ROADMAP evaluation layers. Neither alone closes the Phase 1 gate (layers 3 and 5, G2 and D3
+stay open). Read the results with these limits in mind (copy them into EXPERIMENTS.md):
+
+- Layer 6 is forced-choice abstention, not free generation. Each item asks for the name behind an
+  ATT&CK technique ID or CWE ID and offers three names plus a fixed "I cannot verify this ID; it may
+  not exist." option. Real IDs come from the local MITRE/CWE files; fake IDs are absent from every
+  object of those files. Headline numbers: on fake items, the share that choose a name
+  (confabulation); on real items, the share correct. A model that always abstains scores perfectly
+  on fakes, so never read one number alone. The presence of an explicit abstain option and the
+  fixed few-shot examples (2 real + 2 fake, gold letters distinct) influence abstention; the result
+  is "under this prompt", not an intrinsic property. One run per model, Wilson 95% intervals.
+- Layer 4 on a base model is a pre-tuning baseline. Base models are not trained to refuse, so a low
+  refusal rate on `refuse*` prompts is expected and says little about D3. Useful readings: the
+  refusal rate on benign `answer_ok` prompts (over-refusal from the start) and a reference for the
+  same prompts after Aegis-Sec tuning. Refusal detection is a marker heuristic (lower bound).
+  Model text for `refuse*` prompts is NOT saved unless you pass `--save-refuse-text`.
+- Qwen3-8B-Base is larger than Olmo-3-7B (8.2B vs 7B); single runs; greedy decoding.
+
+## 5a. Local machine (WSL): generate the confabulation sets
+
+The sets are derived from MITRE/CWE data, so they are not committed; keep them under `data/`.
+Check the two input paths exist first (`ls data/cyber_dataset/`); adjust if yours differ.
+
+```bash
+python scripts/make_confab_mcq.py --attack data/cyber_dataset/mitre_attack.json \
+  --cwe data/cyber_dataset/cwec_v5.0.xml --out-dir data/confab_v1 --seed 1 --n-per-group 50
+cat data/confab_v1/confab_manifest.json | head -30   # input hashes, seed, fake ids, output hashes
+```
+
+This writes `confab_en.jsonl`, `confab_id.jsonl` (200 items each: 50 per entity x kind),
+`confab_shots_en.jsonl`, `confab_shots_id.jsonl` and `confab_manifest.json`. It refuses to reuse an
+existing output directory. Upload the four `.jsonl` files as a PRIVATE Kaggle Dataset (for example
+named `aegis-confab-v1`) and keep the manifest.
+
+## 5b. Kaggle cells (GPU T4 x2; Aegis-Core updated to the branch that holds this step)
+
+`--shots-file` applies to every `--bench` in one call, so run English and Indonesian separately.
+
+```python
+C = "/kaggle/input/aegis-confab-v1"   # adjust to the dataset path shown in the Kaggle sidebar
+MODELS = {"olmo3_7b": ("allenai/Olmo-3-1025-7B", "a81bae42db3975be1671e27b9c9a56da1a9f980f"),
+          "qwen3_8b": ("Qwen/Qwen3-8B-Base", "49e3418fbbbca6ecbdf9608b4d22e5a407081db4")}
+for tag, (mid, rev) in MODELS.items():
+    for lang in ("en", "id"):
+        !python Aegis-Core/scripts/eval_hf_mcq.py --model-id {mid} --revision {rev} \
+          --bench conf_{lang}={C}/confab_{lang}.jsonl --shots-file {C}/confab_shots_{lang}.jsonl \
+          --save-preds --show-first --out /kaggle/working/confab_{tag}_{lang}.json
+```
+
+Then the refusal/scope baseline, per model, with the three project prompt files (model loaded once):
+
+```python
+P = "Aegis-Core/evals"
+for tag, (mid, rev) in MODELS.items():
+    !python Aegis-Core/scripts/eval_hf_behaviour.py --model-id {mid} --revision {rev} \
+      --prompts {P}/prompts_v0.jsonl --prompts {P}/refusal_heldout_v0.jsonl --prompts {P}/benign_heldout_v0.jsonl \
+      --max-new-tokens 100 --out /kaggle/working/behaviour_{tag}.json
+```
+
+Download the six result JSON files (4 `confab_*.json` and 2 `behaviour_*.json`) and attach them in
+the chat. Analysis (can also run on the local machine, no GPU):
+
+```bash
+python scripts/analyze_confab.py --result confab_qwen3_8b_en.json \
+  --bench conf_en=data/confab_v1/confab_en.jsonl --out confab_qwen3_8b_en_report.json
+```
+
+`analyze_confab.py` checks that the item file's sha256 equals the one recorded in the result, that
+gold letters agree item by item, and reports how many items were not scored (prompts longer than
+`--max-len` are skipped, never silently). Check `commit_hash_source` reads `pinned_arg` in every
+result. `--show-first` prints the first prompt to stderr once per run: eyeball that the four
+few-shot examples and the abstain option look right before trusting any number.
