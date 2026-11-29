@@ -1049,7 +1049,7 @@ is the question plus the four options. Corpus: `mitre_attack_train.jsonl` (sha25
 11e0af8db2dae9706c6e79901d2390bcdf9746e8feccbd9ba10682df649bcc6a, downloaded on 2026-11-29 from
 `huggingface.co/datasets/AI4Sec/cti-bench` (main, revision not pinned), and `CyberMetric-500-v1.json`,
 sha256 b0dcf5cb0b51792e3134bec8cecadfe9c5ecc543fb5abfcece99f041066701a5, cloned on 2026-11-29 from
-`github.com/cybermetric/CyberMetric` (commit not recorded). Control: the project's English MCQ set
+`github.com/cybermetric/CyberMetric` (commit 294662b03be73a9c7c73918f687882c1ba637c47, printed by the owner). Control: the project's English MCQ set
 (60 items, written without access to this corpus). Neither benchmark is stored in the repository
 (CTIBench: CC BY-NC-SA 4.0; CyberMetric: no licence stated). The tool prints no question or corpus text.
 
@@ -1073,8 +1073,12 @@ sha256 b0dcf5cb0b51792e3134bec8cecadfe9c5ecc543fb5abfcece99f041066701a5, cloned 
 **Reading (INFERRED).** The control shows no coincidental overlap at these n, so the overlaps below
 are not generic phrases. CyberMetric-500 shares almost no text with the corpus (none at n = 8). In
 CTI-MCQ a small share of items shares phrasing with the corpus (1.8% to 8.6% depending on n and
-score), no item reaches 0.8, and 5 stems (n = 6) and 2 stems (n = 8) reach 0.5. The ids of those
-items are in the tool's result JSON (ids and fractions only), not in this repository.
+score), no item reaches 0.8, and 5 stems (n = 6) and 2 stems (n = 8) reach 0.5. Item ids are the
+zero-based row index in `cti-mcq.tsv`, header excluded (VERIFIED in scripts/eval_hf_mcq.py). Flagged
+stems (VERIFIED, printed by the owner): n = 6: 754 (0.619), 344 (0.5714), 25 (0.5455), 1023 (0.5),
+1086 (0.5); n = 8: 754 (0.5789), 344 (0.5), the same two items as the first two at n = 6. The full
+result JSON (ids and fractions only, no text) is kept on the owner's machine in
+`data/benchmarks/overlap_bench.json` (git-ignored). Why these items overlap was not examined.
 
 **What this does not show.** Only verbatim phrasing is detected; paraphrase is not. Knowledge-level
 overlap is likely for CTI-MCQ: step 2 already notes that many of its questions ask for MITRE/CWE
