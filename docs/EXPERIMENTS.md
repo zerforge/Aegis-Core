@@ -964,3 +964,72 @@ script_version 0.3.0, `only_reviewed` true, n = 56 in every cell. The missed ite
 from the per-item predictions (`--save-preds`).
 
 Reproduce: docs/KAGGLE_RUNBOOK.md, step 3.
+
+## Base-model bake-off, step 4: Indonesian text generation (2026-11-29, Kaggle T4 x2)
+
+Question: do the candidates write fluent, on-topic Indonesian cyber text? (What D1 needs, and what
+bits per byte and multiple choice do not measure directly.) Prompts: evals/gen_id_prompts_v0.jsonl,
+20 defensive/educational prompts (14 sentence prefixes, 6 `Pertanyaan:/Jawaban:` forms; no
+operational attack requests), written by the assistant for this project. Both models are BASE
+models, so a continuation may ramble or continue as a document; that applies to both.
+
+Method: scripts/eval_hf_generate.py v0.1.0 (repo commit e8f1b58 on branch bakeoff-step4; the notebook
+did not print `git log`, so the commit used is INFERRED from the branch cloned), greedy decoding
+(`do_sample=False`), `--max-new-tokens 100`, same prompts (sha256 85af7608...) for every run,
+revisions pinned to the shas in the step 1 table (`commit_hash_source` = `pinned_arg` in every
+JSON), torch 2.11.0+cu130, transformers 5.20.2. Runs: Olmo-3-1025-7B fp16 (129.5 s), Qwen3-8B-Base
+fp16 (155.8 s), and a control, Olmo-3-1025-7B bf16 (146.8 s). Generation time excludes download and
+weight loading. Outputs are in the owner's JSON files (not stored in the repo).
+
+**Process deviation (state it plainly).** A blind procedure was built (scripts/make_blind_review.py:
+X/Y labels, half the prompts swapped, key held by the assistant; scripts/score_blind_review.py).
+The owner did NOT use the blind sheet: the owner read the two JSON files directly, with model names
+visible, and reported the result in chat. This is therefore an UNBLINDED single-rater review, and
+the scores file was not provided, so no sign test was computed and the count below is owner-reported,
+not verified by the tooling.
+
+**Owner-reported (NOT blind, NOT verified):** Qwen3-8B-Base clearly better on 17 of 20 prompts
+(fluent, technically accurate, natural Indonesian); Olmo 3 often loops, drifts to other topics
+(maths, a US census passage, in English) and is inaccurate (for example SQL injection described
+as an encryption problem).
+
+**Automatic heuristics (VERIFIED: computed by the assistant from the JSONs; crude, not quality
+scores).** `distinct_3gram_ratio` 1.0 means no repeated trigram; `id_stopword_share` below 0.9
+suggests English text mixed in (a code snippet or an English technical phrase can also lower it).
+
+| | Olmo 3 fp16 | Olmo 3 bf16 | Qwen3 fp16 |
+|---|---|---|---|
+| mean distinct_3gram_ratio | 0.796 | 0.809 | 0.943 |
+| prompts with ratio < 0.8 | 9 of 20 | 8 of 20 | 1 of 20 |
+| prompts with id_stopword_share < 0.9 | 4 | 4 | 2 |
+| stopped (EOS) and then switched to English | 3 | 3 | 0 |
+
+**Assistant's reading of all 60 texts (INFERRED, not a rating).** Olmo 3: repetition loops (gen-004,
+007, 011, 014, 017), switches to unrelated English text after an Indonesian answer (gen-002, 016,
+020), and wrong content (gen-006: SQL injection explained as unencrypted commands). Qwen3 is not
+flawless: a loop (gen-009), a wrong concept (gen-014: penetration testing treated as measuring
+sample penetration in mm), multiple-choice/"Human: / Assistant:" format drift (gen-005, 007) and an
+off-topic turn (gen-010: stopping Windows 10 updates). The difference is in frequency, not in
+the kind of failure.
+
+**bf16 control.** Olmo 3 was rerun in bf16 because it was trained in bf16 and T4 forces fp16, which
+could have damaged its generation. Result: 11 of 20 texts identical and the rest share a long
+prefix; the loops, the English switches and the SQL injection error all reappear (gen-006 is
+identical). So fp16 numerics do not explain Olmo 3's failures on this set (VERIFIED for these 20
+prompts and this setup). Not controlled: Qwen3 was not run in bf16. Tokenizer check (VERIFIED: tokenizer_config.json
+and tokenizer.json at the pinned revisions, read by the owner on 2026-11-29): neither tokenizer adds
+a leading token (Olmo 3: `bos_token` None, `post_processor` null; Qwen3: `bos_token` None,
+`add_bos_token` False, ByteLevel post-processor only), so both models received the prompts the same
+way and the earlier hypothesis of an Olmo-only missing start token is not supported. Not tested:
+whether prepending `<|endoftext|>` (the eos token of both) changes either model's output.
+
+**Limits.** 20 prompts, one rater who saw the model names, one greedy run per setting, 100-token
+cutoff (texts end mid-word), prompts written by a language model, base models without a chat
+template. The direction is supported by the objective heuristics; the size of the gap is not
+measured. A 17-of-20 split would reach p < 0.05 in an exact sign test, but that test was not run
+and the rater was not blind, so no p-value is claimed.
+
+**Consequence.** Evidence so far (bits per byte, CyberMetric, Indonesian generation) favours
+Qwen3-8B-Base; nothing measured favours Olmo 3 beyond noise. D3 stays PROPOSED (see DECISIONS.md).
+
+Reproduce: docs/KAGGLE_RUNBOOK.md, step 4.
