@@ -276,3 +276,57 @@ Data sourced on 2026-11-22 for the initial Aegis-Sec fine-tuning run.
 - **CVE:** Download failed (404 Not Found). Not included in v1.
 
 **Note on Licence Compliance:** As of this commit, the weights for Aegis-Sec are strictly experimental and not published. If shared, the MITRE ATT&CK copyright and license terms must accompany the distribution.
+
+## Cyber and SFT data files (recorded 2026-11-29)
+
+Recorded from the `ls -l` and `sha256sum` output the owner printed for `data/cyber_dataset/`
+on 2026-11-29 (VERIFIED: command output pasted into the session). The hashes identify the files on
+the owner's machine; they do NOT identify an upstream release. The time is the file system's
+modification time, not provenance. This section was written after the files were created and used
+(the rule in "Rules" above is again not met in order).
+
+| File | Bytes | Lines | Modified | sha256 | What |
+|---|---|---|---|---|---|
+| `cwe_data.xml.zip` | 2,119,263 | - | 2026-11-22 00:17 | `bcda44c9abf61ff977f50c3c6649eea5a97a7b0626b0396c2c3ec4bfb973a3dc` | CWE download archive |
+| `cwec_v5.0.xml` | 19,105,731 | - | 2026-11-22 00:17 | `47165a9593def89c69b9ef50c34d99ac68db55df8373613e85e9cc9ceecefb1d` | CWE XML (version 5.0 per file name) |
+| `mitre_attack.json` | 49,257,997 | - | 2026-11-22 00:13 | `f92e8ec8b0e6f56fa310063332ba8f7524330ef51286c1b7e5315f4d2ee0b042` | ATT&CK Enterprise STIX |
+| `mitre_attack_train.jsonl` | 2,019,254 | 2,228 | 2026-11-22 00:14 | `ab09c6d95158893bbbc76cd6fa81f94c5b8fd7e4d238c0184e231f603fa0761f` | processed ATT&CK documents |
+| `cwe_train.jsonl` | 388,414 | 983 | 2026-11-22 00:19 | `cf8208929d12ae24dbd108184d32548cb52b9ffcf64758a7f69734f2e2b8464a` | processed CWE documents |
+| `aegis_sec_train.jsonl` | 2,407,668 | 3,211 | 2026-11-22 00:19 | `0ecbdb5d7904a2593ad8a7cb439aaf9812fe4a6b397dedb8435f330a44f0d3f9` | Aegis-Sec v1 training file (no holdout) |
+| `aegis_sec_v2_train.jsonl` | 1,674,930 | 2,526 | 2026-11-23 21:30 | `43fe02513bb4cc62868685dbf213fde824b6cb76e48ecb50516eb4a25c10c5e0` | Aegis-Sec v2 train |
+| `aegis_sec_v2_eval.jsonl` | 170,382 | 281 | 2026-11-23 21:30 | `23543ca08cd06078617ada4c3e769958ba6fca3acbbd1692242395825d2db8f0` | Aegis-Sec v2 eval (holdout) |
+| `aegis_sec_v2_sft_train.jsonl` | 1,806,347 | 2,526 | 2026-11-25 21:37 | `c4a05701613495620e0de80d699d53148fd81cafd21622e6cc855be88ad47fec` | instruction pairs from v2 train |
+| `aegis_sec_v2_sft_eval.jsonl` | 184,888 | 281 | 2026-11-25 21:37 | `0aea88de480ca63ee30271312d9d62b35a50eea5ff6e63aa3ce62950a1df075e` | instruction pairs from v2 eval |
+| `aegis_refusal_sft_train.jsonl` | 460,436 | 1,320 | 2026-11-27 14:15 | `c540bf91f7cc39a17693408b29aea8a4addda8f1ffdb02eb7d077853ef96d3d7` | synthetic refusal pairs |
+| `aegis_contrast_sft_train.jsonl` | 260,634 | 1,446 | 2026-11-27 18:36 | `6f7b3d5c1290d411fd6cd0e82a0e3c7467f934eeffeafcc1acbdbd386cbb9211` | synthetic benign contrast pairs |
+
+Checks on the listing (VERIFIED arithmetic): 2,228 + 983 = 3,211 = lines of `aegis_sec_train.jsonl`;
+v2 has 2,526 + 281 = 2,807 documents, 404 fewer than v1 (the removed objects are described as
+revoked or deprecated MITRE objects in docs/EXPERIMENTS.md; the number removed per category was not
+checked). The SFT files have the same line counts as the v2 files they come from, so no document
+was skipped (INFERRED from equal counts). The refusal file is 330 unique pairs repeated 4 times
+(1,320) and the contrast file 482 unique pairs repeated 3 times (1,446), as recorded in
+docs/EXPERIMENTS.md.
+
+Upstream provenance (limit): the MITRE ATT&CK data came from the `master` branch of
+`github.com/mitre/cti` on 2026-11-22 (see "Cyber Security Data (Aegis-Sec v1)"). No upstream commit
+hash was recorded then and none can be recovered from the file; the sha256 above fixes which file
+was used. The CWE file name says version 5.0; the download URL was not recorded.
+
+Generated data. Refusal pairs: `scripts/make_refusal_data.py` v0.1.0 with `--repeat 4`; contrast
+pairs: `scripts/make_contrast_data.py` v0.1.0 with `--repeat 3` (commands in docs/EXPERIMENTS.md,
+Aegis-Instruct v1 refusal section). Both are deterministic according to their docstrings. The
+refusal file holds requests and refusal text with a redirect to defensive topics, not harmful
+content (per the script docstring and docs/EXPERIMENTS.md; the file content was not re-read here).
+The contrast answers are hand-written or computed; the script says to check their correctness
+before use, and whether that was done is not recorded (OWNER). No third-party text is identified in
+either generator (INFERRED from the docstrings; the owner confirms). The instruction pairs from
+MITRE and CWE inherit the terms of those sources.
+
+Evaluation prompt sets in `evals/`: `mcq_id_v0.jsonl` and `mcq_en_parallel_v0.jsonl` (60 items each,
+written by the assistant for this project, all marked `ok` by the owner), `gen_id_prompts_v0.jsonl`
+(20 prompts, written by the assistant), `refusal_heldout_v0.jsonl`, `benign_heldout_v0.jsonl` and
+`prompts_v0.jsonl` (authorship and review state of the last three were not re-checked here).
+External benchmarks (CTIBench CTI-MCQ, CC BY-NC-SA 4.0; CyberMetric-500, no licence stated) are used
+for internal evaluation only, are not stored in this repository and need the legal reading (G2).
+See docs/DATA_INVENTORY.md for the full list and the open gaps.

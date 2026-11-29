@@ -13,21 +13,21 @@ INFERRED, UNKNOWN (not recorded anywhere I read), OWNER (needs the owner's confi
 |---|---|---|---|---|---|
 | D-01 | HuggingFaceFW/fineweb-edu `sample-10BT` (en) | ODC-By 1.0 (DATA.md) | revision 87f09149ef47...; files 002, 007, 011 train; 003, 010 eval | Track A tokenizer and pretraining; en eval | yes |
 | D-02 | HuggingFaceFW/fineweb-2 `ind_Latn` (id) | ODC-By 1.0 plus Common Crawl Terms of Use (DATA.md) | revision af9c13333eb9...; files 000-003, _00004 train; official test split eval | Track A tokenizer and pretraining; id eval | yes |
-| D-03 | MITRE ATT&CK Enterprise STIX, `github.com/mitre/cti` master branch | royalty-free for research and commercial use, copyright notice required in copies (DATA.md, REPORTED) | branch name and date (2026-11-22) and 2,228 documents only; NO commit hash, NO file sha256 recorded | Aegis-Sec v1 and v2 fine-tuning; cyber eval split (bake-off bits per byte); SFT pairs | yes (v1 only) |
-| D-04 | CWE, `cwe.mitre.org`, "version 5.0" per DATA.md | CWE Terms of Use: free for research, development and commercial purposes (DATA.md, REPORTED) | version label and 983 weaknesses; NO download URL, NO file sha256 | same as D-03 | yes (v1 only) |
+| D-03 | MITRE ATT&CK Enterprise STIX, `github.com/mitre/cti` master branch | royalty-free for research and commercial use, copyright notice required in copies (DATA.md, REPORTED) | branch name, date (2026-11-22), 2,228 documents; file sha256 recorded 2026-11-29 (DATA.md); NO upstream commit hash | Aegis-Sec v1 and v2 fine-tuning; cyber eval split (bake-off bits per byte); SFT pairs | yes (v1 section, plus file hashes 2026-11-29) |
+| D-04 | CWE, `cwe.mitre.org`, "version 5.0" per DATA.md | CWE Terms of Use: free for research, development and commercial purposes (DATA.md, REPORTED) | version label (file `cwec_v5.0.xml`), 983 weaknesses; file sha256 recorded 2026-11-29 (DATA.md); NO download URL | same as D-03 | yes (v1 section, plus file hashes 2026-11-29) |
 | D-05 | CVE | not applicable | download failed (404); not included | none | yes (as failed) |
 
 ## B. Derived and project-generated data
 
 | ID | Data | Origin | Provenance recorded | In DATA.md |
 |---|---|---|---|---|
-| D-06 | `aegis_sec_v2_train/eval.jsonl` (2,526 train, 281 eval documents) | `scripts/clean_cyber_data.py` on D-03 and D-04 (revoked/deprecated objects and `(Citation: ...)` removed; seed 42) | counts in docs/EXPERIMENTS.md (REPORTED); no hashes found in the files I read | NO (only v1 section exists) |
-| D-07 | instruction pairs `{prompt,response,kind}` from D-06 | `scripts/format_cyber_sft.py`; templates chosen by hash of the name, no new source | see the Aegis-Instruct v1 section of docs/EXPERIMENTS.md (counts not re-read for this draft) | NO |
-| D-08 | synthetic refusal data and held-out refusal prompts | `scripts/make_refusal_data.py`, deterministic, project-generated; contains requests plus refusals, no harmful content (per its docstring, VERIFIED as stated, content not re-read) | `evals/refusal_heldout_v0.jsonl`; train file is generated | NO |
-| D-09 | synthetic benign contrast data (en and id) and held-out benign prompts | `scripts/make_contrast_data.py`; answers written by hand or computed; the docstring says to check their correctness before use (R1); whether that check was done: UNKNOWN (OWNER) | `evals/benign_heldout_v0.jsonl` | NO |
-| D-10 | `evals/prompts_v0.jsonl` | project prompt set for behavioural evaluation | authorship and review state not re-checked here (OWNER) | NO |
-| D-11 | `evals/mcq_id_v0.jsonl`, `evals/mcq_en_parallel_v0.jsonl` (60 items each) | written by the assistant for this project, no benchmark text copied; all 60 marked `ok` by the owner; items 059 and 060 were source-checked (BSSN official site not read) | review fields in the files; docs/EXPERIMENTS.md step 3 | NO |
-| D-12 | `evals/gen_id_prompts_v0.jsonl` (20 prompts) | written by the assistant; defensive and educational topics only | file; docs/EXPERIMENTS.md step 4 | NO |
+| D-06 | `aegis_sec_v2_train/eval.jsonl` (2,526 train, 281 eval documents) | `scripts/clean_cyber_data.py` on D-03 and D-04 (revoked/deprecated objects and `(Citation: ...)` removed; seed 42) | counts in docs/EXPERIMENTS.md (REPORTED); file sha256 recorded 2026-11-29 (DATA.md) | yes, 2026-11-29 |
+| D-07 | instruction pairs `{prompt,response,kind}` from D-06 | `scripts/format_cyber_sft.py`; templates chosen by hash of the name, no new source | see the Aegis-Instruct v1 section of docs/EXPERIMENTS.md (counts not re-read for this draft) | yes, 2026-11-29 |
+| D-08 | synthetic refusal data and held-out refusal prompts | `scripts/make_refusal_data.py`, deterministic, project-generated; contains requests plus refusals, no harmful content (per its docstring, VERIFIED as stated, content not re-read) | `evals/refusal_heldout_v0.jsonl`; train file is generated | yes, 2026-11-29 |
+| D-09 | synthetic benign contrast data (en and id) and held-out benign prompts | `scripts/make_contrast_data.py`; answers written by hand or computed; the docstring says to check their correctness before use (R1); whether that check was done: UNKNOWN (OWNER) | `evals/benign_heldout_v0.jsonl` | yes, 2026-11-29 |
+| D-10 | `evals/prompts_v0.jsonl` | project prompt set for behavioural evaluation | authorship and review state not re-checked here (OWNER) | listed only (2026-11-29) |
+| D-11 | `evals/mcq_id_v0.jsonl`, `evals/mcq_en_parallel_v0.jsonl` (60 items each) | written by the assistant for this project, no benchmark text copied; all 60 marked `ok` by the owner; items 059 and 060 were source-checked (BSSN official site not read) | review fields in the files; docs/EXPERIMENTS.md step 3 | listed only (2026-11-29) |
+| D-12 | `evals/gen_id_prompts_v0.jsonl` (20 prompts) | written by the assistant; defensive and educational topics only | file; docs/EXPERIMENTS.md step 4 | listed only (2026-11-29) |
 
 ## C. External benchmarks (evaluation only, never committed)
 
@@ -42,11 +42,12 @@ by this project; it matters for Track B licence terms and for benchmark contamin
 
 ## D. Gaps against S2 and the Phase 2 gate
 
-1. **Provenance not pinned (D-03, D-04).** The MITRE data came from a moving branch and no file
-   hash is recorded in anything I read, so the exact input of Aegis-Sec cannot be reproduced.
-   A hash of the files that exist now can be recorded (it will not identify the upstream commit).
-2. **DATA.md is behind the data (D-06 to D-12).** S2 says each source is audited and recorded in
-   DATA.md before use. This was already breached for D-03 and D-04 (THREAT_MODEL section 6).
+1. **Upstream provenance not pinned (D-03, D-04).** The MITRE data came from a moving branch and
+   no upstream commit is recorded. File hashes were recorded on 2026-11-29 (DATA.md), so the exact
+   input of Aegis-Sec is now identifiable; the upstream commit stays unknown.
+2. **DATA.md was behind the data (D-06 to D-12).** S2 says each source is audited and recorded in
+   DATA.md before use; this was breached for D-03 and D-04 (THREAT_MODEL section 6). Entries were
+   added on 2026-11-29, after use. Still OWNER: the D-09 correctness check and D-10 authorship.
 3. **Near-duplicates have never been checked** in any corpus (DATA.md says so for each corpus).
    Known exact overlaps: 6 en documents of the filtered 9x training set are identical to the
    independent evaluation set and were not removed (DATA.md, REPORTED).
@@ -64,8 +65,8 @@ by this project; it matters for Track B licence terms and for benchmark contamin
 
 | step | work | acceptance criterion | who |
 |---|---|---|---|
-| P2-1 | record sha256 and size of the MITRE and CWE files that exist on the owner's machine | hashes written in DATA.md; the limit (no upstream commit) stated | owner runs a read-only command, assistant writes |
-| P2-2 | write the missing DATA.md sections for D-06 to D-12 from code and EXPERIMENTS | every row of section B has an entry; the OWNER items answered | assistant drafts, owner confirms |
+| P2-1 | record sha256 and size of the MITRE and CWE files that exist on the owner's machine | hashes written in DATA.md; the limit (no upstream commit) stated | DONE 2026-11-29: hashes in DATA.md |
+| P2-2 | write the missing DATA.md sections for D-06 to D-12 from code and EXPERIMENTS | every row of section B has an entry; the OWNER items answered | PARTLY DONE 2026-11-29 (DATA.md section written); owner confirms D-09 and D-10 |
 | P2-3 | near-duplicate check tool (tested) and a run on the train and evaluation splits | counts reported per corpus; duplicates removed or the decision recorded | assistant writes, owner runs |
 | P2-4 | contamination check: benchmark questions against MITRE/CWE training text | overlap counts by rule (n-gram match) reported per benchmark | assistant writes, owner runs |
 | P2-5 | draft attribution/NOTICE content and the list of licence questions | list handed to the legal reader (G2) | assistant drafts |
