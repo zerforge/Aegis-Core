@@ -31,7 +31,8 @@ Step 4 result (docs/EXPERIMENTS.md, 20 Indonesian prompts, greedy, 100 tokens): 
 clearly better on 17 of 20 prompts. The automatic heuristics agree in direction (repeated-trigram
 prompts: Olmo 3 9 of 20, Qwen3 1 of 20; English switch after an Indonesian answer: Olmo 3 3, Qwen3 0).
 Control: Olmo 3 in bf16 shows the same failures, so fp16 is not the cause on this set. Not
-controlled: Qwen3 in bf16, and whether the Olmo tokenizer adds a leading document-boundary token.
+controlled: Qwen3 in bf16. Neither tokenizer adds a leading token, so both received the prompts the
+same way; prepending `<|endoftext|>` was not tested.
 Remaining before acceptance: a reading of both licences by a qualified person (G2) and the owner's
 decision on the transparency trade-off. A repeat with a new prompt set and a truly blind sheet is
 optional; the objective measures already agree in direction.

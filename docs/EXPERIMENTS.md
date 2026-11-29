@@ -1016,9 +1016,12 @@ the kind of failure.
 could have damaged its generation. Result: 11 of 20 texts identical and the rest share a long
 prefix; the loops, the English switches and the SQL injection error all reappear (gen-006 is
 identical). So fp16 numerics do not explain Olmo 3's failures on this set (VERIFIED for these 20
-prompts and this setup). Not controlled: Qwen3 was not run in bf16, and whether the Olmo tokenizer
-adds a leading document-boundary token that the base model expects was NOT checked (HYPOTHESIS;
-a tokenizer-only check can test it).
+prompts and this setup). Not controlled: Qwen3 was not run in bf16. Tokenizer check (VERIFIED: tokenizer_config.json
+and tokenizer.json at the pinned revisions, read by the owner on 2026-11-29): neither tokenizer adds
+a leading token (Olmo 3: `bos_token` None, `post_processor` null; Qwen3: `bos_token` None,
+`add_bos_token` False, ByteLevel post-processor only), so both models received the prompts the same
+way and the earlier hypothesis of an Olmo-only missing start token is not supported. Not tested:
+whether prepending `<|endoftext|>` (the eos token of both) changes either model's output.
 
 **Limits.** 20 prompts, one rater who saw the model names, one greedy run per setting, 100-token
 cutoff (texts end mid-word), prompts written by a language model, base models without a chat
