@@ -26,9 +26,15 @@ Step 3 result (project-written parallel Indonesian/English set, 56 test items, 4
 are at ceiling (Olmo 3: 98.2% Indonesian, 100% English; Qwen3: 100% and 100%), so the set does not
 separate them. Correction to the earlier reading: the 28% bits-per-byte gap in Indonesian reflects
 text-prediction fluency; it is not evidence that Olmo 3 lacks basic Indonesian cyber knowledge.
-Remaining before acceptance: a check of Indonesian generation quality (what D1 actually needs, and
-what multiple choice cannot measure), a reading of both licences by a qualified person (G2), and
-the owner's decision on the transparency trade-off.
+Step 4 result (docs/EXPERIMENTS.md, 20 Indonesian prompts, greedy, 100 tokens): the owner's review
+(NOT blind: the owner read the JSON files with model names visible; one rater) found Qwen3-8B-Base
+clearly better on 17 of 20 prompts. The automatic heuristics agree in direction (repeated-trigram
+prompts: Olmo 3 9 of 20, Qwen3 1 of 20; English switch after an Indonesian answer: Olmo 3 3, Qwen3 0).
+Control: Olmo 3 in bf16 shows the same failures, so fp16 is not the cause on this set. Not
+controlled: Qwen3 in bf16, and whether the Olmo tokenizer adds a leading document-boundary token.
+Remaining before acceptance: a reading of both licences by a qualified person (G2) and the owner's
+decision on the transparency trade-off. A repeat with a new prompt set and a truly blind sheet is
+optional; the objective measures already agree in direction.
 
 ## D4 Compute plan - PROPOSED
 Local hardware (PENDING: owner to state RAM/GPU/VRAM) plus Kaggle when
