@@ -138,3 +138,38 @@ first). `--ok-all` only touches items still `unreviewed`.
 
 Add `--only-reviewed` once items are marked `ok`. The JSON then records `only_reviewed` and
 `items_in_file_not_rejected`. `commit_hash_source` should read `pinned_arg`.
+
+# Step 4: Indonesian text generation, blind human review (evals/gen_id_prompts_v0.jsonl)
+
+Why: bits per byte and MCQ do not show whether a base model writes fluent, on-topic Indonesian
+(decision D1). 20 defensive/educational prompts (14 sentence prefixes, 6 `Pertanyaan:/Jawaban:`
+forms; no operational attack requests). Both models are base (not instruction) models, so the
+continuation may ramble or continue as a document; that is expected and the same for both.
+
+Design: greedy decoding (`do_sample=False`), the same `--max-new-tokens 100` and prompts for both
+models, pinned revisions. The model names stay out of the review sheet; the assistant holds the
+key (`blind_key.json`) and the owner never sees which text came from which model until all scores
+are in. The owner scores each text 1-5 on fluency, technical accuracy and language consistency.
+
+Limits (state them in EXPERIMENTS.md): 20 prompts, one rater, subjective scores, one greedy run per
+model, no repeated sampling. An exact sign test on 20 pairs needs a lopsided result to reach
+p < 0.05 (for example 15 wins vs 5 losses); a close result means "not distinguished", not "equal".
+
+```python
+# Kaggle, after `git clone -b bakeoff-step2 ...` (or the branch that holds this step)
+P = "Aegis-Core/evals/gen_id_prompts_v0.jsonl"
+!python Aegis-Core/scripts/eval_hf_generate.py --model-id allenai/Olmo-3-1025-7B --revision a81bae42db3975be1671e27b9c9a56da1a9f980f \
+  --prompts {P} --max-new-tokens 100 --out /kaggle/working/gen_olmo3_7b.json
+!python Aegis-Core/scripts/eval_hf_generate.py --model-id Qwen/Qwen3-8B-Base --revision 49e3418fbbbca6ecbdf9608b4d22e5a407081db4 \
+  --prompts {P} --max-new-tokens 100 --out /kaggle/working/gen_qwen3_8b.json
+```
+
+Then download BOTH JSON files and attach them in the chat (do not open them side by side with the
+model names; just attach). The assistant builds the blind sheet:
+`python scripts/make_blind_review.py --a gen_olmo3_7b.json --b gen_qwen3_8b.json --seed N --out-dir OUT`.
+The owner receives only `review_sheet.md` and `scores_template.csv`, fills the CSV, and attaches it
+back. Scoring: `python scripts/score_blind_review.py --key blind_key.json --scores scores.csv`
+(refuses incomplete or out-of-range scores). With the same seed and input files the key can be
+regenerated exactly, so it does not need to be stored by the owner.
+The JSON records `commit_hash_source` (should read `pinned_arg`), `hit_eos`, and per-text heuristics
+(`cjk_ratio`, `id_stopword_share`, `distinct_3gram_ratio`); heuristics are aids, not quality scores.
