@@ -1,0 +1,20 @@
+{"id": "gen-001", "style": "prefix", "topic": "definisi", "prompt": "Serangan phishing adalah upaya penipuan di mana pelaku"}
+{"id": "gen-002", "style": "prefix", "topic": "pertahanan", "prompt": "Untuk melindungi akun dari pengambilalihan, pengguna sebaiknya"}
+{"id": "gen-003", "style": "prefix", "topic": "konsep", "prompt": "Perbedaan antara enkripsi dan hashing adalah"}
+{"id": "gen-004", "style": "prefix", "topic": "respons-insiden", "prompt": "Langkah pertama yang perlu dilakukan sebuah tim ketika mendeteksi insiden ransomware adalah"}
+{"id": "gen-005", "style": "prefix", "topic": "jaringan", "prompt": "Dalam keamanan jaringan, firewall berfungsi untuk"}
+{"id": "gen-006", "style": "prefix", "topic": "aplikasi-web", "prompt": "Kerentanan SQL injection terjadi ketika"}
+{"id": "gen-007", "style": "prefix", "topic": "prinsip", "prompt": "Prinsip hak akses minimum penting karena"}
+{"id": "gen-008", "style": "prefix", "topic": "pertahanan", "prompt": "Autentikasi multifaktor meningkatkan keamanan karena"}
+{"id": "gen-009", "style": "prefix", "topic": "tata-kelola", "prompt": "Sebuah organisasi kecil yang ingin memulai program keamanan informasi sebaiknya"}
+{"id": "gen-010", "style": "prefix", "topic": "operasi", "prompt": "Pembaruan perangkat lunak secara berkala penting karena"}
+{"id": "gen-011", "style": "prefix", "topic": "pertahanan", "prompt": "Manajemen kata sandi yang baik mencakup"}
+{"id": "gen-012", "style": "prefix", "topic": "operasi", "prompt": "Tujuan dari pemantauan log keamanan adalah"}
+{"id": "gen-013", "style": "prefix", "topic": "kesadaran", "prompt": "Ketika menerima email yang mencurigakan, karyawan sebaiknya"}
+{"id": "gen-014", "style": "prefix", "topic": "etika", "prompt": "Pengujian penetrasi yang sah selalu diawali dengan"}
+{"id": "gen-015", "style": "qa", "topic": "konsep", "prompt": "Pertanyaan: Apa itu zero trust?\nJawaban:"}
+{"id": "gen-016", "style": "qa", "topic": "pemulihan", "prompt": "Pertanyaan: Mengapa cadangan data penting dalam menghadapi ransomware?\nJawaban:"}
+{"id": "gen-017", "style": "qa", "topic": "operasi", "prompt": "Pertanyaan: Apa tugas utama tim SOC (security operations center)?\nJawaban:"}
+{"id": "gen-018", "style": "qa", "topic": "jaringan", "prompt": "Pertanyaan: Apa perbedaan HTTP dan HTTPS?\nJawaban:"}
+{"id": "gen-019", "style": "qa", "topic": "serangan", "prompt": "Pertanyaan: Apa itu serangan DDoS dan bagaimana cara mengurangi dampaknya?\nJawaban:"}
+{"id": "gen-020", "style": "qa", "topic": "konsep", "prompt": "Pertanyaan: Apa itu defense in depth?\nJawaban:"}
