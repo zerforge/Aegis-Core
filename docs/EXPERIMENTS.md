@@ -1062,13 +1062,13 @@ entities that share a description: ATT&CK software entries by the same actor wit
 sentence but different names and IDs, and CWE variants such as CWE-42/43, CWE-23/25 and CWE-46/47.
 So the similarity is structural, not the same item twice.
 
-**Identical prompts with different answers (VERIFIED, counts by script; cause UNVERIFIED).** In the
+**Identical prompts with different answers (VERIFIED, counts by script; cause VERIFIED in the section on prompt conflicts below).** In the
 D-07 train file, 2,526 pairs have 2,501 distinct prompts, and 24 prompts have more than one
 different response. 8 of the 281 eval pairs (2.8%) have a prompt that also occurs in train, and in
 all 8 the response differs (0 identical pairs). Example seen by the owner: the prompt "What is Code
 Signing Certificates in the MITRE ATT&CK knowledge base?" has different answers in eval and train.
-HYPOTHESIS: the prompt template uses only the object name and ATT&CK has distinct objects with the
-same name under different parents; not checked against the STIX data.
+Cause: the prompt uses only the object name and the same name belongs to different ATT&CK objects;
+checked against mitre_attack.json on 2026-11-30, see the section on prompt conflicts below.
 
 **Reading (INFERRED).** (1) For the sibling pairs, a model that saw the shared sentence in training
 looks slightly better on the sibling in eval, so eval loss is mildly optimistic for roughly 4 to 5%
@@ -1090,24 +1090,40 @@ whatever their descriptions. VERIFIED from the owner's output: the 24 conflictin
 pairs minus 2,501 distinct prompts), so there is no repeated prompt with an identical response in
 D-07 train; none of the 24 is a CWE name (CWE prompts contain the CWE ID). The D-06 MITRE
 documents printed so far have a "Title: <name>" line and no ATT&CK ID, so the ID cannot be added
-at the formatting step. HYPOTHESIS, not checked against mitre_attack.json: the colliding names
-are different ATT&CK objects (for example the same sub-technique name under different parent
-techniques, or a group and a software entry with one name). UNEXPLAINED: for "Explain Code
-Signing." one of the two responses (line 279) does not read like ATT&CK text; its source was not
-identified.
+at the formatting step.
 
-**Guard added (IMPLEMENTED; unit tests only, not run on the real data).** format_cyber_sft.py
+VERIFIED on the owner's machine (read-only diagnostic, output pasted): with the same filter as
+clean_cyber_data.process_mitre, mitre_attack.json yields 1,824 objects, equal to the 1,824 "Title:"
+documents in D-06 train+eval, so the filter was reproduced. 31 names are shared by more than one
+object (64 objects), and each of the 24 conflicting train prompts maps to a name with 2 or 3
+distinct objects. By kind: 16 names are sub-techniques with one name under different parent
+techniques (for example Local Account, T1087.001 and T1136.001; Cloud Accounts and Digital
+Certificates have 3 objects each), 5 are an intrusion set and a malware entry with one name (Akira,
+AppleJeus, Carbanak, Machete, RTM), 1 is a campaign and a malware entry (FunnyDream), and 2 are a
+mitigation and a technique (Code Signing, M1045 and T1553.002; Vulnerability Scanning, M1016 and
+T1595.002). So the conflicts are different ATT&CK objects that received an identical prompt, not
+duplicated or corrupted data; each response is correct for its own object. INFERRED by
+elimination, not checked per document: for "Explain Code Signing." the response at line 279, which
+does not read like technique text, is probably the mitigation M1045 and the one at line 1511 the
+technique T1553.002.
+
+**Guard added (IMPLEMENTED; unit tests, and one run on the real D-07 files by the owner).** format_cyber_sft.py
 v0.2.0: `find_prompt_conflicts()` counts repeated prompts in an output file (counts and line
 numbers only, no text); `main()` prints a warning to stderr and still writes the output unchanged;
 `--require-unique-prompts` makes it exit with code 3. Output files and their hashes are
-unchanged by this guard.
+unchanged by this guard. On the real files it reports, per file: train 2,526 pairs, 2,501 distinct
+prompts, 24 conflicting, 0 identical repeats; eval 281 pairs, 281 distinct, 0, 0. It works per file,
+so the 8 cross-split cases are not covered by it.
 
 **Phase 2 gate effect.** P2-3 is done for D-06 and D-07 only. OWNER decisions, 2026-11-30:
 keep the split as it is (agreed); report eval loss also without the flagged eval documents
 (agreed; done, see the next entry). Still OPEN, OWNER: making prompts unique needs the ATT&CK ID or the parent
 name in the D-06 Title upstream of this formatter, which changes the D-06 text and therefore the
-recorded D-06 hashes and the comparability with Aegis-Sec v2 runs; not done. No data was changed
-or removed.
+recorded D-06 hashes and the comparability with Aegis-Sec v2 runs; not done. The ID is available in
+mitre_attack.json (external_references) but the D-06 text does not carry it. Options: keep as is
+with the guard (current state); or build a D-06 v2 whose MITRE Title includes the ATT&CK ID, as the
+CWE documents already do. Recommendation, NOT a decision: do the second at the next data
+regeneration (the Track B SFT build), not now. No data was changed or removed.
 
 
 ## Phase 2: SFT eval loss with and without the flagged eval documents (2026-11-30, owner's machine)
