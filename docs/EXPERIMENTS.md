@@ -1104,7 +1104,55 @@ unchanged by this guard.
 
 **Phase 2 gate effect.** P2-3 is done for D-06 and D-07 only. OWNER decisions, 2026-11-30:
 keep the split as it is (agreed); report eval loss also without the flagged eval documents
-(agreed; not yet run). Still OPEN, OWNER: making prompts unique needs the ATT&CK ID or the parent
+(agreed; done, see the next entry). Still OPEN, OWNER: making prompts unique needs the ATT&CK ID or the parent
 name in the D-06 Title upstream of this formatter, which changes the D-06 text and therefore the
 recorded D-06 hashes and the comparability with Aegis-Sec v2 runs; not done. No data was changed
 or removed.
+
+
+## Phase 2: SFT eval loss with and without the flagged eval documents (2026-11-30, owner's machine)
+
+Tool: scripts/eval_sft_loss.py v0.2.0 with `--exclude-lines` and `--eval-jsonl` (helper
+scripts/eval_exclude.py). One run per checkpoint gives both numbers from the same forward pass
+setup: same 256-token non-overlapping windows, same checkpoint; the second number only masks the
+target tokens of the excluded documents (context unchanged). Excluded: the 13 eval documents of
+D-07 with response-only Jaccard >= 0.5 against train (n=5 shingles; the list comes from the
+existing data/neardup_d07_resp.json; a second check_neardup run with n=3 was refused because that
+output file already existed, so the list is the n=5 one). lines file sha256 93d2d5a1...21b2e;
+eval_jsonl sha256 0aea88de...f075e. The tool's internal check that the evaluated target tokens
+equal an independent count from the mask passed (42,897 and 41,374).
+
+| checkpoint (sha256 first 8) | NLL full (202 windows, 42,897 tokens) | NLL without 13 docs (201 windows, 41,374 tokens) | change |
+|---|---|---|---|
+| base ckpt_b9x (5ef28266) | 3.4898 | 3.5003 | +0.0105 |
+| Aegis-Sec v2 (8a0ae6ba) | 2.3458 | 2.3690 | +0.0233 |
+| instruct_v1 (3a78a5b8) | 2.3007 | 2.3308 | +0.0301 |
+
+VERIFIED: the full-eval numbers and checkpoint hashes reproduce the table above (2.3007, 2.3458,
+3.4898). The 13 documents carry 1,523 target tokens (3.55% of the eval target tokens); all of them
+lie in evaluated windows.
+
+DERIVED by arithmetic from these aggregates (not measured per document): mean NLL on the removed
+tokens is 1.484 (instruct_v1), 1.713 (Sec v2) and 3.206 (base), against 2.331, 2.369 and 3.500 on
+the remaining tokens. The Sec v2 minus instruct_v1 gap is 0.0450 on the full eval and 0.0382 without
+the 13 documents (about 15% smaller); on the 13 documents alone it is 0.229.
+
+**Reading (INFERRED).** (1) The flagged documents are easier than the rest for every model, but
+much more so for the two trained models (1.48 and 1.71 against 2.33 and 2.37) than for the base
+(3.21 against 3.50). That fits the sibling effect: the models saw a near-identical description in
+train. It does not prove it, because the 13 documents are a selected set of repetitive boilerplate
+and are also somewhat easier for the base. (2) No ordering of the three checkpoints changes. (3) The
+Sec v2 to instruct_v1 difference stays in the same direction (0.038 nat without the flagged
+documents) and the earlier conclusion stands: too small to call an improvement from one seed. Part
+of the original 0.045 comes from the flagged documents.
+
+**Limits.** One run per checkpoint, no interval: the tool reports aggregates only, so per-document
+losses were not saved and the differences between the three "change" values cannot be tested. The
+threshold 0.5 and the response-only shingle size are my choices, not tuned. Only 13 of 281 eval
+documents; shingle overlap does not detect paraphrase. The smoke rerun checkpoint (4814672c) was not
+run. Sec v2 was trained on the same documents as the SFT data, so these are held-out only in the
+sense of the eval split.
+
+**Decision effect.** None needed from the owner: eval loss stays reportable as the full number, with
+the number without flagged documents beside it. For comparisons between checkpoints on this eval
+set, use both.
