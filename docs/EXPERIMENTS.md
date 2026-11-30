@@ -1033,3 +1033,57 @@ and the rater was not blind, so no p-value is claimed.
 Qwen3-8B-Base; nothing measured favours Olmo 3 beyond noise. D3 stays PROPOSED (see DECISIONS.md).
 
 Reproduce: docs/KAGGLE_RUNBOOK.md, step 4.
+
+
+## Phase 2: near-duplicates between train and eval splits, D-06 and D-07 (2026-11-30, owner's machine)
+
+Tool: scripts/check_neardup.py v0.1.0 (commit 04fd632): word n-gram shingle sets, exact Jaccard and
+containment of each eval document against all train documents; no sampling; document text is never
+saved. Inputs are the files listed in DATA.md (sha256 of every input is stored in the tool's `--out`
+JSON, `data/neardup_*.json`, not committed). Run once per setting; no control corpus.
+
+| corpus (eval docs compared) | setting | Jaccard >= 0.5 | Jaccard >= 0.8 | containment >= 0.8 |
+|---|---|---|---|---|
+| D-06 documents, 281 | text, n=5 | 11 (3.9%) | 0 | 1 |
+| D-07 pairs, 281 | prompt+response, n=3 | 15 (5.3%) | 0 | 4 |
+| D-07 pairs, 281 | response only, n=5 | 13 (4.6%) | 0 | 6 |
+
+Best-Jaccard histogram (D-06, n=5): none 21, 0.0-0.1 163, 0.1-0.2 51, 0.2-0.3 17, 0.3-0.4 12,
+0.4-0.5 6, 0.5-0.6 6, 0.6-0.7 5; nothing at 0.7 or above. D-07 (response only): none 34, 0.0-0.1
+142, 0.1-0.2 45, 0.2-0.3 24, 0.3-0.4 15, 0.4-0.5 8, 0.5-0.6 7, 0.6-0.7 1, 0.7-0.8 5.
+
+**Result (VERIFIED, computed by the tool).** No eval document has a train document with Jaccard
+0.8 or higher in any setting, so no exact or near-exact duplicate crosses the split in these two
+corpora.
+
+**What the high-similarity pairs are (VERIFIED for the 4 top pairs of D-06 and the 4 top pairs of
+D-07 that the owner printed; the other pairs at 0.5 or above were not read).** They are sibling
+entities that share a description: ATT&CK software entries by the same actor with the same
+sentence but different names and IDs, and CWE variants such as CWE-42/43, CWE-23/25 and CWE-46/47.
+So the similarity is structural, not the same item twice.
+
+**Identical prompts with different answers (VERIFIED, counts by script; cause UNVERIFIED).** In the
+D-07 train file, 2,526 pairs have 2,501 distinct prompts, and 24 prompts have more than one
+different response. 8 of the 281 eval pairs (2.8%) have a prompt that also occurs in train, and in
+all 8 the response differs (0 identical pairs). Example seen by the owner: the prompt "What is Code
+Signing Certificates in the MITRE ATT&CK knowledge base?" has different answers in eval and train.
+HYPOTHESIS: the prompt template uses only the object name and ATT&CK has distinct objects with the
+same name under different parents; not checked against the STIX data.
+
+**Reading (INFERRED).** (1) For the sibling pairs, a model that saw the shared sentence in training
+looks slightly better on the sibling in eval, so eval loss is mildly optimistic for roughly 4 to 5%
+of eval documents; the size of the effect on loss was not measured. (2) For the 8 conflicting
+prompts the gold answer cannot be inferred from the prompt, so they push eval loss and accuracy
+the other way; they are a data-quality issue for instruction tuning, not leakage.
+
+**Limits.** One random split per corpus; shingle overlap does not detect paraphrase; no control
+corpus; 7 of the 11 D-06 pairs at 0.5 or above were not read; D-07 train prompts that conflict
+within train were counted, not inspected; the Track A corpora (FineWeb-Edu, FineWeb-2) and the
+refusal and contrast data were not checked (the refusal and contrast held-out prompts are
+related to their training prompts by design).
+
+**Phase 2 gate effect.** P2-3 is done for D-06 and D-07 only. Decisions, all OWNER: keep the split
+as it is and record this (proposed); optionally report eval loss also without the flagged eval
+documents; and, when the SFT data is next regenerated, make prompts unique (for example by adding
+the ATT&CK ID or the parent name) and add a test that asserts prompt uniqueness. No data was
+changed or removed.
