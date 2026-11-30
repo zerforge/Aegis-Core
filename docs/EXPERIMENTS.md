@@ -1122,8 +1122,9 @@ name in the D-06 Title upstream of this formatter, which changes the D-06 text a
 recorded D-06 hashes and the comparability with Aegis-Sec v2 runs; not done. The ID is available in
 mitre_attack.json (external_references) but the D-06 text does not carry it. Options: keep as is
 with the guard (current state); or build a D-06 v2 whose MITRE Title includes the ATT&CK ID, as the
-CWE documents already do. Recommendation, NOT a decision: do the second at the next data
-regeneration (the Track B SFT build), not now. No data was changed or removed.
+CWE documents already do. Owner agreed 2026-11-30 (reply "follow your recommendation" to the recommendation made in
+session): do the second at the next data regeneration (the Track B SFT build), not now; the guard
+stays in place meanwhile. No data was changed or removed.
 
 
 ## Phase 2: SFT eval loss with and without the flagged eval documents (2026-11-30, owner's machine)
