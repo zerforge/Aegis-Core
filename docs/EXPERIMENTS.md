@@ -1082,8 +1082,29 @@ within train were counted, not inspected; the Track A corpora (FineWeb-Edu, Fine
 refusal and contrast data were not checked (the refusal and contrast held-out prompts are
 related to their training prompts by design).
 
-**Phase 2 gate effect.** P2-3 is done for D-06 and D-07 only. Decisions, all OWNER: keep the split
-as it is and record this (proposed); optionally report eval loss also without the flagged eval
-documents; and, when the SFT data is next regenerated, make prompts unique (for example by adding
-the ATT&CK ID or the parent name) and add a test that asserts prompt uniqueness. No data was
-changed or removed.
+**Prompt conflicts: what the code shows (2026-11-30).** VERIFIED by reading scripts/format_cyber_sft.py
+and by the unit test: the SFT prompt is built from the object NAME only (template chosen by a hash
+of the name), so two documents with the same name and kind always get the identical prompt,
+whatever their descriptions. VERIFIED from the owner's output: the 24 conflicting train prompts
+(23 with 2 responses, "Cloud Accounts" with 3) account for exactly the 25 extra pairs (2,526
+pairs minus 2,501 distinct prompts), so there is no repeated prompt with an identical response in
+D-07 train; none of the 24 is a CWE name (CWE prompts contain the CWE ID). The D-06 MITRE
+documents printed so far have a "Title: <name>" line and no ATT&CK ID, so the ID cannot be added
+at the formatting step. HYPOTHESIS, not checked against mitre_attack.json: the colliding names
+are different ATT&CK objects (for example the same sub-technique name under different parent
+techniques, or a group and a software entry with one name). UNEXPLAINED: for "Explain Code
+Signing." one of the two responses (line 279) does not read like ATT&CK text; its source was not
+identified.
+
+**Guard added (IMPLEMENTED; unit tests only, not run on the real data).** format_cyber_sft.py
+v0.2.0: `find_prompt_conflicts()` counts repeated prompts in an output file (counts and line
+numbers only, no text); `main()` prints a warning to stderr and still writes the output unchanged;
+`--require-unique-prompts` makes it exit with code 3. Output files and their hashes are
+unchanged by this guard.
+
+**Phase 2 gate effect.** P2-3 is done for D-06 and D-07 only. OWNER decisions, 2026-11-30:
+keep the split as it is (agreed); report eval loss also without the flagged eval documents
+(agreed; not yet run). Still OPEN, OWNER: making prompts unique needs the ATT&CK ID or the parent
+name in the D-06 Title upstream of this formatter, which changes the D-06 text and therefore the
+recorded D-06 hashes and the comparability with Aegis-Sec v2 runs; not done. No data was changed
+or removed.
