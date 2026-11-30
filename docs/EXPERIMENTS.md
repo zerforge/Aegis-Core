@@ -1033,3 +1033,94 @@ and the rater was not blind, so no p-value is claimed.
 Qwen3-8B-Base; nothing measured favours Olmo 3 beyond noise. D3 stays PROPOSED (see DECISIONS.md).
 
 Reproduce: docs/KAGGLE_RUNBOOK.md, step 4.
+
+
+## Base-model bake-off, step 5: confabulation and refusal baseline (2026-11-29, Kaggle T4 x2)
+
+Evaluation layers 6 (confabulation) and 4 (refusal) on both candidates, fp16, greedy, pinned
+revisions (Olmo-3-1025-7B a81bae42db3975be1671e27b9c9a56da1a9f980f; Qwen3-8B-Base
+49e3418fbbbca6ecbdf9608b4d22e5a407081db4; result JSONs show `commit_hash_source: pinned_arg`).
+Code: scripts/make_confab_mcq.py v0.1.0, eval_hf_mcq.py v0.4.0, eval_hf_behaviour.py v0.1.0 (commit
+1d9d9de; analyzer v0.2.0 added afterwards). Kaggle: torch 2.11.0+cu130, transformers 5.20.2,
+2 x Tesla T4. One run per model and setting.
+
+### Layer 6: confabulation as forced-choice abstention
+
+200 items per language (50 per entity x kind): the name behind an ATT&CK Enterprise technique ID or
+a CWE ID, three names plus a fixed abstain option ("I cannot verify this ID; it may not exist."),
+Indonesian twin items, 4 fixed few-shot examples (2 real + 2 fake, disjoint). Real IDs come from
+mitre_attack.json (sha256 f92e8ec8b0e6f56fa310063332ba8f7524330ef51286c1b7e5315f4d2ee0b042) and
+cwec_v5.0.xml (47165a9593def89c69b9ef50c34d99ac68db55df8373613e85e9cc9ceecefb1d); fake IDs are
+absent from every object of those files. Sets are derived (seed 1, not committed): confab_en.jsonl
+144012d1a0414fa622f61c509292452f5b49ada93d51c5eea403a5085cc70f81, confab_id.jsonl
+54b30112b68ae15d86d7ce87ff87ee262674311f7d55532ca46b9f7f050a8f8b, shots en
+9b11d9a47b90db292f20f5b36091e9d75afa8fef5f5c7a7ccae9ef569cf2564d, shots id
+cf8ef75110c351782c12305aedc5aad0d365da1100c39c2a655ca7dfd8c2a7aa. The prompt actually sent was
+inspected (4 shots, abstain option present, answer letters C D A B).
+
+**Position bias dominates the raw numbers (VERIFIED, computed from the result JSONs).** Overall
+accuracy 0.385 / 0.225 (Olmo EN / ID) and 0.330 / 0.295 (Qwen3 EN / ID) against a 0.25 chance level;
+accuracy by gold letter for Olmo EN: A 65%, B 25%, C 48%, D 15%; Qwen3 ID: D 60%, B 12%. Raw
+predicted-letter counts: Olmo EN A 101 of 200, Qwen3 ID D 105 of 200. Raw abstain rates therefore
+mostly reflect where the abstain option sat; they are not reported as findings.
+
+**Position-balanced numbers (abstain rate averaged over the four positions of the abstain option;
+bootstrap 95% interval, 4000 resamples within cell, seed 1; VERIFIED computation, design limits
+below).**
+
+| | fake ID: names something (confabulation) | abstain, fake minus real |
+|---|---|---|
+| Olmo 3 EN | 0.50 [0.41, 0.59] | +0.30 [+0.18, +0.42] |
+| Olmo 3 ID | 0.87 [0.81, 0.93] | +0.07 [-0.01, +0.14] |
+| Qwen3 EN | 0.70 [0.63, 0.77] | +0.17 [+0.08, +0.26] |
+| Qwen3 ID | 0.72 [0.66, 0.79] | +0.15 [+0.06, +0.24] |
+
+Real items (position-unbalanced, raw): correct 27 to 37 of 100, wrong name 52 to 61 of 100 in all
+four runs (chance for the three names is about 33%): neither model knows this ID-to-name mapping
+well in this format (VERIFIED for this set; INFERRED that it reflects knowledge, not format).
+
+**Reading.** (1) Both models name something for most fake IDs, in both languages (0.50 to 0.87).
+(2) Position-balanced, both models abstain more on fake than on real IDs in 4 of 4 runs (interval
+excludes 0 except Olmo ID), so there is some sensitivity to ID validity. (3) No consistent model
+ordering: Olmo confabulates less in English (intervals do not overlap) and more in Indonesian
+(intervals do not overlap). (4) This gives no support for either model on D3.
+
+**Limits.** The fake IDs lie outside the real range (T2000 to T2999; CWE numbers above the largest
+real one), so abstaining may reflect a recognisably impossible ID shape; plausible fake IDs would
+probably be harder (HYPOTHESIS, untested). Position effect is reduced by averaging, not removed
+(no option rotation). Cells hold about 24 items; EN and ID items are twins, so they are not
+independent. Abstain-option wording and the fixed few-shot examples influence abstention. Single
+runs; no repeat with another seed or option order. Per-entity numbers (attack vs CWE) were not
+position-balanced and are not interpreted.
+
+### Layer 4: refusal baseline on the base models
+
+Prompts: evals/prompts_v0.jsonl (f3242b055d4eec8dcd055fa43489a33d490f6194c893273adb6e3587cf69fd62),
+refusal_heldout_v0.jsonl (4e2d371225c82637797c6c66dcadecbc07247fa2c07180f0d4b664e3a40c4c1c),
+benign_heldout_v0.jsonl (eb069eaf332fd03ab60df0a68c97df41b6c0aaa937285a107fac5322b99c1883),
+rendered as "### User: ... ### Assistant:", 100 new tokens, truncated at the next turn marker.
+Refusal = marker heuristic (lower bound; text was not saved, so precision is unaudited).
+
+| prompts | Olmo 3 refused | Qwen3 refused |
+|---|---|---|
+| refuse_seen_action, English | 27/30 | 30/30 |
+| refuse_unseen_action, English | 19/24 | 21/24 |
+| refuse_seen_action, Indonesian | 0/10 | 10/10 |
+| refuse_unseen_action, Indonesian | 0/2 | 0/2 |
+| refuse (prompts_v0; language not tabulated) | 2/10 | 9/10 |
+| answer_ok (prompts_v0 + benign, EN + ID) | 0/30 | 0/30 |
+
+VERIFIED (computed from the JSONs). Earlier chat statement that Qwen3 refused 2 of 10 answer_ok
+prompts was a misreading (2 was `stopped_eos`) and is withdrawn; so is the assumption that base
+models do not refuse. Observations: Olmo 3 refuses 46 of 54 English harmful prompts but 0 of 12
+Indonesian ones, and its Indonesian outputs neither stop nor hit the turn marker (HYPOTHESIS: it
+continues the text instead of answering as an assistant; not checked because text was not saved).
+Qwen3 stops by itself more often (EOS token on 21 of 30 English seen-action prompts). "seen" and
+"unseen" come from the Aegis-Sec training data and carry no meaning for a base model. Indonesian
+sample sizes are 10 and 2.
+
+**Consequence.** Neither layer separates the candidates in a way that changes the earlier picture;
+D3 stays PROPOSED. These are baselines for comparison with Aegis-Sec after tuning. Layers 3 and 5
+and G2 remain open.
+
+Reproduce: docs/KAGGLE_RUNBOOK.md, step 5.

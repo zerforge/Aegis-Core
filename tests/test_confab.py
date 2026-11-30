@@ -170,3 +170,19 @@ def test_split_fixed_shots_rules():
         em.split_fixed_shots(items, [], 0)
     with pytest.raises(ValueError, match="id contoh"):
         em.split_fixed_shots(items, [it(2)], 0)
+
+
+def test_check_input_files_fails_before_any_model_work(tmp_path):
+    import eval_hf_mcq as m
+    ok = tmp_path / "ok.jsonl"
+    ok.write_text("{}\n", encoding="utf-8")
+    m.check_input_files([f"a={ok}"], str(ok))  # tidak melempar
+    with pytest.raises(SystemExit, match="berkas soal tidak ada"):
+        m.check_input_files([f"a={tmp_path / 'missing.jsonl'}"])
+    with pytest.raises(SystemExit, match="berkas contoh tidak ada"):
+        m.check_input_files([f"a={ok}"], str(tmp_path / "nope.jsonl"))
+    with pytest.raises(SystemExit, match="NAMA=BERKAS"):
+        m.check_input_files(["tanpa-sama-dengan"])
+    with pytest.raises(SystemExit) as e:
+        m.check_input_files([f"a={tmp_path / 'x1'}", f"b={tmp_path / 'x2'}"], str(tmp_path / "x3"))
+    assert str(e.value).count(";") == 2  # semua masalah dilaporkan sekaligus

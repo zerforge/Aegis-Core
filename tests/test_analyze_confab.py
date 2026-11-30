@@ -83,3 +83,67 @@ def test_main_checks_sha_preds_and_prints_no_text(tmp_path, capsys):
         ac.main(["--result", str(res), "--bench", f"conf_en={items}"])
     with pytest.raises(SystemExit, match="tidak ada di hasil"):
         ac.main(["--result", str(res), "--bench", f"nope={items}"])
+
+
+# ---- position diagnostics -------------------------------------------------------------------------
+
+def full_meta(per_cell=6):
+    """Set sintetis seimbang: tiap (jenis, huruf abstain) berisi per_cell soal."""
+    meta, i = {}, 0
+    for kind in ("fake", "real"):
+        for ab in "ABCD":
+            for _ in range(per_cell):
+                ans = ab if kind == "fake" else "ABCD"[("ABCD".index(ab) + 1) % 4]
+                meta[f"x{i}"] = {"id": f"x{i}", "entity": "attack", "kind": kind, "answer": ans,
+                                 "abstain_letter": ab}
+                i += 1
+    return meta
+
+
+def run_model(meta, chooser):
+    return [{"k": k, "gold": m["answer"], "pred": chooser(m)} for k, m in meta.items()]
+
+
+def test_pure_position_bias_gives_no_content_effect():
+    meta = full_meta()
+    out = ac.analyze(meta, run_model(meta, lambda m: "A"), n_boot=0)
+    b = out["position"]["balanced"]
+    # sebagian besar soal abstain di A: mentah terlihat "abstain", terkoreksi posisi tinggal 0,25
+    assert b["fake_abstain"] == 0.25 and b["real_abstain"] == 0.25
+    assert b["fake_minus_real_abstain"] == 0.0 and b["fake_confabulation"] == 0.75
+    assert out["position"]["abstain_by_position"]["fake"]["A"]["rate"] == 1.0
+    assert out["position"]["abstain_by_position"]["fake"]["B"]["rate"] == 0.0
+    assert "bootstrap" not in b
+
+
+def test_content_driven_model_is_visible_after_balancing():
+    meta = full_meta()
+    out = ac.analyze(meta, run_model(meta, lambda m: m["abstain_letter"] if m["kind"] == "fake" else m["answer"]))
+    b = out["position"]["balanced"]
+    assert b["fake_abstain"] == 1.0 and b["real_abstain"] == 0.0 and b["fake_minus_real_abstain"] == 1.0
+    assert b["fake_confabulation"] == 0.0
+
+
+def test_bootstrap_is_deterministic_and_brackets_the_estimate():
+    meta = full_meta(per_cell=10)
+    # model sintetis: abstain pada sebagian soal palsu (indeks genap), tidak pada soal nyata
+    def other(m):  # memilih sebuah NAMA (bukan opsi abstain)
+        return "ABCD"[("ABCD".index(m["abstain_letter"]) + 1) % 4]
+
+    pr = run_model(meta, lambda m: m["abstain_letter"] if (m["kind"] == "fake" and int(m["id"][1:]) % 2 == 0)
+                   else other(m))
+    a1 = ac.analyze(meta, pr, n_boot=500, seed=7)["position"]["balanced"]
+    a2 = ac.analyze(meta, pr, n_boot=500, seed=7)["position"]["balanced"]
+    assert a1 == a2
+    lo, hi = a1["bootstrap"]["fake_confabulation_ci95"]
+    assert lo <= a1["fake_confabulation"] <= hi and 0 <= lo < hi <= 1
+    lo2, hi2 = a1["bootstrap"]["fake_minus_real_abstain_ci95"]
+    assert lo2 <= a1["fake_minus_real_abstain"] <= hi2
+    assert a1["bootstrap"]["n"] == 500 and a1["bootstrap"]["seed"] == 7
+
+
+def test_missing_cell_disables_balanced_numbers():
+    meta = {k: m for k, m in full_meta().items() if not (m["kind"] == "fake" and m["abstain_letter"] == "D")}
+    out = ac.analyze(meta, run_model(meta, lambda m: "A"), n_boot=10)
+    assert out["position"]["balanced"] is None
+    assert out["position"]["abstain_by_position"]["fake"]["D"]["n"] == 0

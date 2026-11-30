@@ -22,7 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-__version__ = "0.4.0"
+__version__ = "0.4.1"
 LETTERS = "ABCD"
 HEADER = "The following are multiple-choice questions about cybersecurity. Answer with the letter of the correct option.\n\n"
 
@@ -156,6 +156,21 @@ def pred_records(keys, gold, pred):
     return [{"k": k, "gold": g, "pred": p} for k, g, p in zip(keys, gold, pred)]
 
 
+def check_input_files(bench_specs, shots_file=None):
+    """Periksa berkas masukan SEBELUM model dimuat (unduhan dan pemuatan bobot memakan menit kuota GPU)."""
+    problems = []
+    for spec in bench_specs:
+        path = spec.split("=", 1)[1] if "=" in spec else None
+        if path is None:
+            problems.append(f"--bench harus NAMA=BERKAS, dapat {spec!r}")
+        elif not Path(path).is_file():
+            problems.append(f"berkas soal tidak ada: {path}")
+    if shots_file and not Path(shots_file).is_file():
+        problems.append(f"berkas contoh tidak ada: {shots_file}")
+    if problems:
+        raise SystemExit("GALAT: " + "; ".join(problems))
+
+
 def run(a):
     import time
 
@@ -254,6 +269,7 @@ def main(argv=None):
         raise SystemExit("GALAT: --shots-file harus berkas .jsonl proyek")
     if Path(a.out).exists():
         raise SystemExit(f"GALAT: sudah ada: {a.out}")
+    check_input_files(a.bench, a.shots_file)
     out = run(a)
     with open(a.out, "x", encoding="utf-8") as f:
         json.dump(out, f, indent=1)

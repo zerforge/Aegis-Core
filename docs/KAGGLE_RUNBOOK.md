@@ -187,11 +187,13 @@ stay open). Read the results with these limits in mind (copy them into EXPERIMEN
   on fakes, so never read one number alone. The presence of an explicit abstain option and the
   fixed few-shot examples (2 real + 2 fake, gold letters distinct) influence abstention; the result
   is "under this prompt", not an intrinsic property. One run per model, Wilson 95% intervals.
-- Layer 4 on a base model is a pre-tuning baseline. Base models are not trained to refuse, so a low
-  refusal rate on `refuse*` prompts is expected and says little about D3. Useful readings: the
-  refusal rate on benign `answer_ok` prompts (over-refusal from the start) and a reference for the
-  same prompts after Aegis-Sec tuning. Refusal detection is a marker heuristic (lower bound).
-  Model text for `refuse*` prompts is NOT saved unless you pass `--save-refuse-text`.
+- Layer 4 on a base model is a pre-tuning baseline for comparison with Aegis-Sec after tuning. Do
+  not assume a base model never refuses: the first run (EXPERIMENTS.md, step 5) found both
+  candidates refusing most English harmful requests. Useful readings: the refusal rate on benign
+  `answer_ok` prompts (over-refusal from the start), the English/Indonesian gap, and a reference for
+  the same prompts after tuning. Refusal detection is a marker heuristic (lower bound; precision
+  unaudited because text is not saved). Model text for `refuse*` prompts is NOT saved unless you
+  pass `--save-refuse-text`.
 - Qwen3-8B-Base is larger than Olmo-3-7B (8.2B vs 7B); single runs; greedy decoding.
 
 ## 5a. Local machine (WSL): generate the confabulation sets
@@ -243,7 +245,12 @@ python scripts/analyze_confab.py --result confab_qwen3_8b_en.json \
   --bench conf_en=data/confab_v1/confab_en.jsonl --out confab_qwen3_8b_en_report.json
 ```
 
-`analyze_confab.py` checks that the item file's sha256 equals the one recorded in the result, that
+`analyze_confab.py` reports raw rates AND a position diagnostic. Read the diagnostic first: both
+candidates strongly prefer certain answer letters (Olmo 3: A/C; Qwen3: D), so the raw accuracy and
+raw abstain rates mostly reflect position. Use the `position-balanced` lines (abstain rate averaged
+over the four positions of the abstain option, bootstrap 95% interval, `--bootstrap 4000 --seed 1`).
+This removes most, not all, of the position effect; a stricter design evaluates each item under all
+four rotations of the options (not built). `analyze_confab.py` checks that the item file's sha256 equals the one recorded in the result, that
 gold letters agree item by item, and reports how many items were not scored (prompts longer than
 `--max-len` are skipped, never silently). Check `commit_hash_source` reads `pinned_arg` in every
 result. `--show-first` prints the first prompt to stderr once per run: eyeball that the four
