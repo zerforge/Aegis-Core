@@ -63,7 +63,7 @@ adds a leading token, so the prompts were fed identically (VERIFIED).
 | eval suite (6 layers) runs end to end | NOT MET: layers 1-2 partly covered on the candidates (bits per byte, MCQ, a generation check); layers 4 and 6 run once as baselines (no separation of the candidates); layers 3 and 5 not run |
 | bake-off report | this DRAFT |
 | licence of the chosen base read | NOT MET: model-card reading only; legal read by a qualified person pending (G2) |
-| D3 decided | NOT MET: PROPOSED |
+| D3 decided | MET as a revisable working base: ACCEPTED 2026-11-30 (owner's answer in session; see DECISIONS.md). G2 and layers 3 and 5 remain open |
 
 Phase 1 stays IN PROGRESS.
 
