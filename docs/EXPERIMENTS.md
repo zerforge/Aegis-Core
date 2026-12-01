@@ -1321,3 +1321,83 @@ sense of the eval split.
 **Decision effect.** None needed from the owner: eval loss stays reportable as the full number, with
 the number without flagged documents beside it. For comparisons between checkpoints on this eval
 set, use both.
+
+## Phase 1, layer 5 signal: option-order rotation on CTI-MCQ and CyberMetric-500 (2026-12-01, Kaggle T4 x2)
+
+Purpose: (1) test the new rotation path of `scripts/eval_hf_mcq.py` 0.5.0 on real models; (2) get a
+position-balanced accuracy and an order-sensitivity measure for both candidate bases; (3) a first
+contamination-related signal for layer 5. Same 4-shot method, same subsets as step 2 (CTI-MCQ first 500
+of 2,500 in sha256 order; CyberMetric-500, 496 test questions), fp16, pinned revisions (Olmo
+`a81bae42...`, Qwen3 `49e3418f...`), `--rotations 4 --save-preds`, torch 2.11.0+cu130, transformers 5.24.1.
+Each question is scored under four cyclic rotations of its option texts (every option text appears at every
+letter once); predictions are mapped back to the original letters. Single run per model.
+
+**Run facts (VERIFIED, from the result files).** Olmo 1,380.2 s and Qwen3 1,552.5 s for both benchmarks
+(4.7x and 4.6x the step 2 times of 294.6 s and 339.8 s); peak memory 7.0 and 7.8 GB per GPU. `skipped_too_long` and `invalid_rows` are 0;
+`letter_boundary` consistent for A-D in both runs; letter probability mass: mean 0.999 (Olmo) and 0.995-0.998
+(Qwen3), minimum 0.846 (Qwen3 on CyberMetric), no prompt below 0.5. Kaggle quota counter: 04:07 / 30 h
+about four minutes into the session, 05:17 / 30 h at the last reading before the session was stopped (not read after).
+A smoke run (Qwen3, 40 CTI questions x 4 rotations, 57.5 s) came first. Result files (sha256):
+`mcqrot_olmo3_7b.json` 6d082e6bae8c092ef2ecc8bdc42f63bf1893d56bf1bceb52cd68fa29b6efb909,
+`mcqrot_qwen3_8b.json` e409d4b429fdb74178ee817dff9c9026a1a08fb42f8bbb71278e6e154a8eeb80;
+benchmark file sha256 prefixes 11e0af8db2da (CTI-MCQ) and b0dcf5cb0b51 (CyberMetric).
+
+**Wiring check against step 2 (VERIFIED).** Rotation 0 reproduces step 2 exactly: correct 369 / 368 of 500
+(CTI-MCQ) and 428 / 463 of 496 (CyberMetric) for Olmo / Qwen3, and all predicted-letter counts equal the step 2
+counts (CTI Olmo 81/177/191/51, Qwen3 81/156/189/74; CyberMetric Olmo 112/133/130/121, Qwen3 119/123/128/126).
+The step 2 result files were not kept by the owner; the step 2 numbers recorded above (printed from the
+notebook) were used for this check.
+
+**Accuracy by rotation** (rotation 0 = published order; mean over four rotations = position-balanced accuracy;
+agreement = share of questions with the same answer text chosen under all four rotations):
+
+| | Olmo-3-1025-7B | Qwen3-8B-Base |
+|---|---|---|
+| CTI-MCQ, rotations 0/1/2/3 | 73.8 / 70.2 / 62.4 / 63.0 | 73.6 / 69.8 / 66.2 / 68.8 |
+| CTI-MCQ, mean (agreement) | 67.4% (50.0%) | 69.6% (72.2%) |
+| CyberMetric, rotations 0/1/2/3 | 86.3 / 87.7 / 84.9 / 86.1 | 93.3 / 92.1 / 92.5 / 91.9 |
+| CyberMetric, mean (agreement) | 86.2% (80.4%) | 92.5% (91.5%) |
+
+**Original order minus the other three rotations** (`scripts/analyze_rotation.py`, bootstrap over questions,
+4,000 resamples, seed 1):
+
+| | Olmo | Qwen3 |
+|---|---|---|
+| CTI-MCQ | +8.6 points (95% CI +5.5 to +11.9) | +5.3 points (+2.9 to +7.9) |
+| CyberMetric | +0.1 points (-2.3 to +2.4) | +1.1 points (-0.4 to +2.6) |
+
+**Paired comparison Qwen3 vs Olmo** (`scripts/compare_rotation.py`, same questions, bootstrap over questions,
+4,000 resamples, seed 1; exact two-sided sign test on rotation 0):
+
+| | mean over rotations, Qwen3 - Olmo | rotation 0: only Olmo right / only Qwen3 right (p) | gap difference Olmo - Qwen3 |
+|---|---|---|---|
+| CTI-MCQ | +2.3 points (-0.4 to +4.9) | 47 / 46 (p = 1) | +3.3 points (-0.6 to +7.2) |
+| CyberMetric | +6.3 points (+4.1 to +8.5) | 9 / 44 (p = 1.2e-6) | -1.1 points (-3.8 to +1.7) |
+
+Result file `cmp_olmo_vs_qwen.json` sha256 9a01bd75aa242fe9b3b3c0521e294fec5c861dff50d1532ed9f37b745d798a6c.
+
+**Reading.**
+- *Base choice (D3).* The step 2 reading holds under a paired, position-balanced analysis: Qwen3-8B-Base is
+  clearly better on CyberMetric (+6.3 points, the interval excludes zero) and not distinguished from Olmo on
+  CTI-MCQ (+2.3 points, the interval includes zero). This replaces the rough non-overlap criterion used in step 2
+  (per-question predictions were not saved then). D3 is unchanged. Qwen3's answers also change less with option
+  order (agreement 72% / 92% vs 50% / 80%).
+- *Layer 5 signal (a signal to investigate, NOT evidence of contamination).* On CTI-MCQ both models are more
+  accurate in the published option order than in the rotated orders, and the intervals exclude zero; on
+  CyberMetric there is no such gap for either model. The size of the gap does not differ clearly between the
+  models (difference +3.3 points, interval includes zero). Explanations this run cannot separate:
+  (a) exposure to CTI-MCQ in its published order (training data or leakage); (b) a letter prior that happens to
+  match CTI-MCQ's skewed gold letters (gold C 38%, B 33%, A 15%, D 14% in this subset; CyberMetric is uniform at
+  25%); this is weakened but not excluded by the near-uniform chosen-letter shares both models show on
+  CyberMetric (21-28% across rotations); (c) rotation breaking options that refer to other options by position or letter
+  ("both A and B", "all of the above"), which lowers rotated accuracy for reasons unrelated to memorisation. (c)
+  was NOT checked; it needs the option texts and can be done as a count on the local copy of the file.
+- *Layer 5 status.* Partly covered by this order-sensitivity signal on two benchmarks; not closed (no data-side
+  check, no privacy or memorisation test). Olmo's pretraining data is published, so a data-side check may be possible for
+  Olmo only (not verified); it was not done. ROADMAP and BAKEOFF_REPORT wording on layers 3 and 5 is not changed by this entry.
+
+**Limits.** One run per model, fp16, forced-choice letter logits; the same 500-question CTI subset and 496
+CyberMetric questions as step 2; Qwen3 (8.2B) is larger than Olmo (7B); the paired test removes question
+difficulty but not model size or other differences between the two models; the bootstrap resamples questions,
+not runs. CTIBench is CC BY-NC-SA 4.0 and CyberMetric states no licence: the result files contain question ids
+and letters only (no text), the benchmark files stay out of the repo.

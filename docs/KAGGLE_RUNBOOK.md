@@ -255,3 +255,51 @@ gold letters agree item by item, and reports how many items were not scored (pro
 `--max-len` are skipped, never silently). Check `commit_hash_source` reads `pinned_arg` in every
 result. `--show-first` prints the first prompt to stderr once per run: eyeball that the four
 few-shot examples and the abstain option look right before trusting any number.
+
+# Step 6: option-order rotation (layers 5 and 6 diagnostics; `--rotations 4`)
+
+Run on 2026-12-01 (see docs/EXPERIMENTS.md, "option-order rotation"). `scripts/eval_hf_mcq.py` 0.5.0
+scores every question under K cyclic rotations of its option texts (`--rotations K`, default 1 = old
+behaviour); with `--save-preds` the result JSON keeps per-question predictions in original letters (`preds`) and
+in the rotated letters (`preds_rot`). Cost: about K times the single-rotation time (measured with K=4 and
+`--limit 500` on two benchmarks: Olmo 1,380 s, Qwen3 1,552 s, T4 x2, fp16; 4.6-4.7x the K=1 times). Rotation 0 reproduces a run without
+`--rotations` exactly (verified against step 2). A question is skipped if any of its rotations exceeds
+`--max-len`.
+
+Run a smoke test first (about one minute), then the full run, one process per model:
+
+```python
+# smoke test: 40 questions x 4 rotations
+!python Aegis-Core/scripts/eval_hf_mcq.py --model-id Qwen/Qwen3-8B-Base --revision 49e3418fbbbca6ecbdf9608b4d22e5a407081db4 \
+  --bench cti_mcq={cti} --shots 4 --limit 40 --rotations 4 --save-preds --show-first \
+  --out /kaggle/working/mcqrot_smoke_qwen3_8b.json
+```
+
+```python
+MODELS = {"olmo3_7b": ("allenai/Olmo-3-1025-7B", "a81bae42db3975be1671e27b9c9a56da1a9f980f"),
+          "qwen3_8b": ("Qwen/Qwen3-8B-Base", "49e3418fbbbca6ecbdf9608b4d22e5a407081db4")}
+for tag, (mid, rev) in MODELS.items():
+    !python Aegis-Core/scripts/eval_hf_mcq.py --model-id {mid} --revision {rev} \
+      --bench cti_mcq={cti} --bench cybermetric500={cm[0]} --shots 4 --limit 500 --rotations 4 --save-preds \
+      --out /kaggle/working/mcqrot_{tag}.json
+```
+
+Before stopping the session: refresh the file panel, wait until BOTH result files are listed and the cell
+has finished, download both, and check in the browser's download list that the file names are the full-run
+names (not the smoke file). Stop the session with the power button (closing the tab does not stop it) and
+record the quota counter (THREAT_MODEL R10).
+
+Check the printed summary and the JSON: `rotations` is 4; `letter_boundary.consistent` is true;
+`letter_prob_mass.mean` is close to 1 (a low value means the prompt format is wrong); `skipped_too_long` is 0.
+Analysis needs no GPU (result files hold ids and letters only):
+
+```bash
+python scripts/analyze_rotation.py --result mcqrot_qwen3_8b.json --mcq cti_mcq --mcq cybermetric500 --out rot_qwen3_8b.json
+python scripts/compare_rotation.py --a mcqrot_olmo3_7b.json --b mcqrot_qwen3_8b.json \
+  --bench cti_mcq --bench cybermetric500 --out cmp_olmo_vs_qwen.json
+```
+
+For the confabulation sets (layer 6) add `--confab NAME=confab_en.jsonl` to `analyze_rotation.py`; the item
+file's sha256 must equal the one recorded in the result. Read "original minus other rotations" as a signal to
+investigate, not as proof of contamination: a letter prior that matches the benchmark's gold letters, or options
+that refer to other options by letter, also produce it.
