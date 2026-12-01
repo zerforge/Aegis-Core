@@ -26,7 +26,7 @@ Each phase ends only when its gate is met with recorded evidence.
 |---|-------|---------------------------------------------|--------|
 | 0 | Governance foundation | ROADMAP, DECISIONS, updated THREAT_MODEL merged; owner answers D1-D6 | IN PROGRESS |
 | 1 | Evaluation and base choice | Fixed eval suite (6 layers) runs end to end; bake-off report; licence of chosen base read | IN PROGRESS (bake-off: bits per byte, English MCQ, parallel Indonesian/English MCQ and Indonesian generation done; MCQ is at ceiling; generation review was not blind; D3 acceptance and G2 licence reading pending) |
-| 2 | Data and licences | Each source audited per S2/DATA.md; train/eval split, near-dup and contamination check | NOT STARTED |
+| 2 | Data and licences | Each source audited per S2/DATA.md; train/eval split, near-dup and contamination check | IN PROGRESS (inventory drafted in docs/DATA_INVENTORY.md; gaps listed; nothing closed yet) |
 | 3 | Domain adaptation | LoRA/SFT first; CPT only if a gap is measured; results vs base | NOT STARTED |
 | 4 | Instruction and safety tuning | S4(b) refusal set measured, failures recorded | NOT STARTED |
 | 5 | Isolated capability tests | Isolated range only; written authorisation; no external targets | NOT STARTED |
