@@ -96,3 +96,77 @@ def test_json_rusak_membatalkan_tanpa_meninggalkan_output(tmp_path):
     with pytest.raises(ValueError):
         fc.format_file(src, out)
     assert not out.exists() and not list(tmp_path.glob("*.partial"))
+
+
+# --- Tabrakan prompt (prompt hanya memuat nama objek) ---------------------------------------
+SAME_NAME_A = "Title: Local Account\nDescription: Adversaries may list local accounts."
+SAME_NAME_B = "Title: Local Account\nDescription: Adversaries may create a local account."
+
+
+def test_nama_sama_menghasilkan_prompt_identik_walau_respons_beda():
+    a, _ = fc.build_pair(SAME_NAME_A)
+    b, _ = fc.build_pair(SAME_NAME_B)
+    assert a["prompt"] == b["prompt"] and a["response"] != b["response"]
+
+
+def _format(tmp_path, texts, name="a"):
+    src = tmp_path / f"{name}_train.jsonl"
+    write_jsonl(src, texts)
+    out = tmp_path / f"{name}_sft_train.jsonl"
+    fc.format_file(src, out)
+    return src, out
+
+
+def test_find_prompt_conflicts_menghitung_konflik_dan_pengulangan(tmp_path):
+    _, out = _format(tmp_path, [SAME_NAME_A, SAME_NAME_B, MITRE.replace("Demo", "Dup"),
+                                MITRE.replace("Demo", "Dup"), CWE])
+    r = fc.find_prompt_conflicts(out)
+    assert r == {"pairs": 5, "distinct_prompts": 3, "conflicting_prompts": 1,
+                 "identical_repeats": 1, "example_lines": [[1, 2]]}
+
+
+def test_find_prompt_conflicts_nol_bila_prompt_unik_dan_cwe_beda_id_unik(tmp_path):
+    _, out = _format(tmp_path, [MITRE, CWE, CWE_NO_EXT])
+    r = fc.find_prompt_conflicts(out)
+    assert (r["pairs"], r["distinct_prompts"]) == (3, 3)
+    assert r["conflicting_prompts"] == 0 and r["identical_repeats"] == 0 and r["example_lines"] == []
+
+
+def test_find_prompt_conflicts_tiga_respons_dihitung_satu_prompt(tmp_path):
+    c = SAME_NAME_A.replace("list", "enumerate")
+    _, out = _format(tmp_path, [SAME_NAME_A, SAME_NAME_B, c])
+    r = fc.find_prompt_conflicts(out)
+    assert r["conflicting_prompts"] == 1 and r["distinct_prompts"] == 1 and r["pairs"] == 3
+
+
+def test_find_prompt_conflicts_menolak_berkas_rusak(tmp_path):
+    bad = tmp_path / "x.jsonl"
+    bad.write_text('{"prompt": "p", "response": "r"}\n{"prompt": "p"}\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="baris 2"):
+        fc.find_prompt_conflicts(bad)
+    bad.write_text('{rusak\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="baris 1"):
+        fc.find_prompt_conflicts(bad)
+
+
+def test_main_peringatan_tidak_mengubah_kode_keluar_dan_flag_menjadi_3(tmp_path, capsys):
+    src = tmp_path / "a_train.jsonl"
+    write_jsonl(src, [SAME_NAME_A, SAME_NAME_B])
+    out = tmp_path / "a_sft_train.jsonl"
+    assert fc.main(["--input", str(src), "--output", str(out)]) == 0
+    cap = capsys.readouterr()
+    assert cap.out.strip() == ("read=2 written=2 mitre=2 cwe=0 skipped_unparsed=0 "
+                               "skipped_empty=0 skipped_role_marker=0")
+    assert "PERINGATAN" in cap.err and "1 prompt punya respons berbeda" in cap.err
+    assert "Local Account" not in cap.err  # tidak mencetak teks dokumen
+    assert fc.main(["--input", str(src), "--output", str(out), "--overwrite",
+                    "--require-unique-prompts"]) == 3
+    assert out.exists()  # output tetap ditulis; tidak ada yang dibuang
+
+
+def test_main_tanpa_tabrakan_tidak_ada_peringatan_dan_flag_lolos(tmp_path, capsys):
+    src = tmp_path / "a_train.jsonl"
+    write_jsonl(src, [MITRE, CWE])
+    out = tmp_path / "a_sft_train.jsonl"
+    assert fc.main(["--input", str(src), "--output", str(out), "--require-unique-prompts"]) == 0
+    assert capsys.readouterr().err == ""

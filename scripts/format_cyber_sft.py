@@ -1,4 +1,4 @@
-"""Format dataset siber (MITRE/CWE) menjadi pasangan instruksi untuk SFT (v0.1.0, prototipe).
+"""Format dataset siber (MITRE/CWE) menjadi pasangan instruksi untuk SFT (v0.2.0, prototipe).
 
 Input : JSONL {"text": ...} keluaran clean_cyber_data.py (*_train.jsonl atau *_eval.jsonl).
 Output: JSONL {"prompt": ..., "response": ..., "kind": "mitre"|"cwe"}; nama berkas output
@@ -12,6 +12,9 @@ Output: JSONL {"prompt": ..., "response": ..., "kind": "mitre"|"cwe"}; nama berk
 - Dokumen yang tidak cocok pola, kosong, atau memuat penanda peran literal dilewati dan
   dihitung. Tidak mencetak teks dokumen; hanya statistik.
 - Split train dan eval diformat terpisah; tidak ada pencampuran antar split.
+- Prompt hanya berisi NAMA objek. Dua dokumen bernama sama menghasilkan prompt identik walau
+  responsnya berbeda; find_prompt_conflicts() menghitungnya (hanya baca) dan main() memberi
+  peringatan. Data tidak pernah diubah atau dibuang oleh pemeriksaan ini.
 """
 import argparse
 import hashlib
@@ -20,7 +23,7 @@ import re
 import sys
 from pathlib import Path
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 USER_TAG = "### User:\n"
 ASSISTANT_TAG = "### Assistant:\n"
 ROLE_MARKERS = ("### User:", "### Assistant:")
@@ -126,11 +129,50 @@ def format_file(inp, out, overwrite=False):
     return stats
 
 
+def _digest(text):
+    return hashlib.sha256(text.encode("utf-8")).digest()
+
+
+def find_prompt_conflicts(path, max_examples=5):
+    """Hitung prompt yang berulang di berkas pasangan SFT (hanya baca; teks tidak dikembalikan).
+
+    conflicting_prompts: prompt dengan lebih dari satu respons berbeda.
+    identical_repeats  : pasangan (prompt, respons) yang muncul lagi persis sama.
+    example_lines      : nomor baris (maks max_examples kelompok) dari prompt konflik.
+    """
+    lines_of, resp_of, seen_pairs, pairs = {}, {}, set(), 0
+    name = Path(path).name
+    with open(path, "r", encoding="utf-8") as f:
+        for n, line in enumerate(f, 1):
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                rec = json.loads(line)
+            except json.JSONDecodeError as e:
+                raise ValueError(f"{name}: baris {n}: JSON tidak valid ({e.msg})") from None
+            if not (isinstance(rec, dict) and isinstance(rec.get("prompt"), str)
+                    and isinstance(rec.get("response"), str)):
+                raise ValueError(f"{name}: baris {n}: field 'prompt' dan 'response' (str) tidak ada")
+            pairs += 1
+            ph, rh = _digest(rec["prompt"]), _digest(rec["response"])
+            lines_of.setdefault(ph, []).append(n)
+            resp_of.setdefault(ph, set()).add(rh)
+            seen_pairs.add((ph, rh))
+    conflicting = [ph for ph, rs in resp_of.items() if len(rs) > 1]
+    return {"pairs": pairs, "distinct_prompts": len(lines_of),
+            "conflicting_prompts": len(conflicting),
+            "identical_repeats": pairs - len(seen_pairs),
+            "example_lines": [lines_of[ph] for ph in conflicting[:max_examples]]}
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--input", required=True)
     ap.add_argument("--output", required=True)
     ap.add_argument("--overwrite", action="store_true")
+    ap.add_argument("--require-unique-prompts", action="store_true",
+                    help="keluar dengan kode 3 bila ada prompt berulang (berkas output tetap ditulis)")
     a = ap.parse_args(argv)
     try:
         st = format_file(a.input, a.output, a.overwrite)
@@ -138,6 +180,20 @@ def main(argv=None):
         print(f"GALAT: {e}", file=sys.stderr)
         return 2
     print(" ".join(f"{k}={v}" for k, v in st.items()))
+    try:
+        pc = find_prompt_conflicts(a.output)
+    except ValueError as e:
+        print(f"GALAT: {e}", file=sys.stderr)
+        return 2
+    repeated = pc["pairs"] - pc["distinct_prompts"]
+    if repeated:
+        print(f"PERINGATAN: {pc['pairs']} pasangan, {pc['distinct_prompts']} prompt unik; "
+              f"{pc['conflicting_prompts']} prompt punya respons berbeda dan "
+              f"{pc['identical_repeats']} pasangan berulang persis. Prompt hanya memuat nama "
+              f"objek. Contoh baris (berkas output): {pc['example_lines']}. "
+              f"Data tidak diubah.", file=sys.stderr)
+        if a.require_unique_prompts:
+            return 3
     return 0
 
 
