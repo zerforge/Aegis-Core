@@ -22,7 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-__version__ = "0.3.0"
+__version__ = "0.4.1"
 LETTERS = "ABCD"
 HEADER = "The following are multiple-choice questions about cybersecurity. Answer with the letter of the correct option.\n\n"
 
@@ -106,6 +106,18 @@ def split_items(items, shots, limit, by="question"):
     return shot, (test[:limit] if limit > 0 else test)
 
 
+def split_fixed_shots(items, fixed, limit):
+    """Contoh few-shot TETAP dari berkas terpisah (bukan dipilih dari set uji). Dipakai ketika
+    komposisi contoh harus dikendalikan (mis. set konfabulasi: separuh contoh berjawaban 'tidak ada').
+    Contoh tidak boleh berbagi id dengan soal uji; soal uji = semua item (dipotong limit)."""
+    if not fixed:
+        raise ValueError("berkas contoh kosong")
+    clash = {s["id"] for s in fixed} & {it["id"] for it in items}
+    if clash:
+        raise ValueError(f"id contoh juga ada di soal uji: {sorted(clash)[:3]}")
+    return list(fixed), (items[:limit] if limit > 0 else list(items))
+
+
 def fmt_question(item):
     opts = "\n".join(f"{k}. {item['options'][k]}" for k in LETTERS)
     return f"Question: {item['question']}\n{opts}\nAnswer:"
@@ -144,6 +156,21 @@ def pred_records(keys, gold, pred):
     return [{"k": k, "gold": g, "pred": p} for k, g, p in zip(keys, gold, pred)]
 
 
+def check_input_files(bench_specs, shots_file=None):
+    """Periksa berkas masukan SEBELUM model dimuat (unduhan dan pemuatan bobot memakan menit kuota GPU)."""
+    problems = []
+    for spec in bench_specs:
+        path = spec.split("=", 1)[1] if "=" in spec else None
+        if path is None:
+            problems.append(f"--bench harus NAMA=BERKAS, dapat {spec!r}")
+        elif not Path(path).is_file():
+            problems.append(f"berkas soal tidak ada: {path}")
+    if shots_file and not Path(shots_file).is_file():
+        problems.append(f"berkas contoh tidak ada: {shots_file}")
+    if problems:
+        raise SystemExit("GALAT: " + "; ".join(problems))
+
+
 def run(a):
     import time
 
@@ -169,13 +196,17 @@ def run(a):
         if len(ids) != 1:
             raise SystemExit(f"GALAT: ' {L}' bukan satu token pada tokenizer ini: {ids}")
         letter_ids.append(ids[0])
+    fixed_shots = load_bench(a.shots_file)[0] if a.shots_file else None
     t0, res = time.time(), {}
     for spec in a.bench:
         name, path = spec.split("=", 1)
         items, bad = load_bench(path, a.only_reviewed)
         in_file = len(load_bench(path)[0]) if a.only_reviewed else len(items)
         by = "id" if Path(path).suffix == ".jsonl" else "question"
-        shot, test = split_items(items, a.shots, a.limit, by)
+        if fixed_shots is not None:
+            shot, test = split_fixed_shots(items, fixed_shots, a.limit)
+        else:
+            shot, test = split_items(items, a.shots, a.limit, by)
         if a.show_first:
             print(f"--- prompt pertama ({name}) ---\n{build_prompt(shot, test[0])}\n---", file=sys.stderr)
         gold, pred, keys, too_long = [], [], [], 0
@@ -196,11 +227,13 @@ def run(a):
         r.update({"file": Path(path).name, "file_sha256": hashlib.sha256(Path(path).read_bytes()).hexdigest(),
                   "invalid_rows": bad, "skipped_too_long": too_long,
                   "selection_key": by, "only_reviewed": a.only_reviewed, "items_in_file_not_rejected": in_file, "shots": len(shot),
-                  "fewshot_excluded_from_test": len(shot)})
+                  "fewshot_excluded_from_test": 0 if fixed_shots is not None else len(shot)})
         res[name] = r
     return {"script_version": __version__, "model_id": a.model_id, "revision_arg": a.revision,
             **revision_record(a.model_id, a.revision),
             "dtype": "4bit" if a.load_4bit else a.dtype, "shots": a.shots, "limit": a.limit,
+            "shots_file": Path(a.shots_file).name if a.shots_file else None,
+            "shots_file_sha256": hashlib.sha256(Path(a.shots_file).read_bytes()).hexdigest() if a.shots_file else None,
             "seconds": round(time.time() - t0, 1), "torch": torch.__version__,
             "transformers": transformers.__version__,
             "gpus": [torch.cuda.get_device_name(i) for i in range(torch.cuda.device_count())],
@@ -216,6 +249,9 @@ def main(argv=None):
     ap.add_argument("--bench", action="append", required=True, metavar="NAMA=BERKAS")
     ap.add_argument("--shots", type=int, default=4)
     ap.add_argument("--limit", type=int, default=0, help="soal uji per benchmark (0 = semua)")
+    ap.add_argument("--shots-file", default=None,
+                    help="berkas .jsonl proyek berisi contoh few-shot TETAP (menggantikan --shots; "
+                         "id contoh tidak boleh ada di soal uji)")
     ap.add_argument("--max-len", type=int, default=3072)
     ap.add_argument("--dtype", choices=("fp16", "bf16", "fp32"), default="fp16")
     ap.add_argument("--load-4bit", action="store_true")
@@ -229,8 +265,11 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if any("=" not in b for b in a.bench) or a.shots < 0 or a.shots > 4:
         raise SystemExit("GALAT: --bench NAMA=BERKAS dan 0 <= --shots <= 4")
+    if a.shots_file and Path(a.shots_file).suffix != ".jsonl":
+        raise SystemExit("GALAT: --shots-file harus berkas .jsonl proyek")
     if Path(a.out).exists():
         raise SystemExit(f"GALAT: sudah ada: {a.out}")
+    check_input_files(a.bench, a.shots_file)
     out = run(a)
     with open(a.out, "x", encoding="utf-8") as f:
         json.dump(out, f, indent=1)

@@ -50,7 +50,9 @@ adds a leading token, so the prompts were fed identically (VERIFIED).
   direction is supported by the automatic heuristics. Qwen3 also has failures (a loop, a wrong
   concept, format drift), so it is not reliable, only better here.
 - Single runs, no repeated sampling, no seeds varied. Not run on either candidate: execution/CTF
-  tasks, the refusal set, privacy and confabulation (ROADMAP evaluation layers 3 to 6).
+  tasks and privacy/contamination on the candidates (ROADMAP layers 3 and 5). Layers 4 (refusal)
+  and 6 (confabulation) were run once as baselines (EXPERIMENTS.md, step 5) and do not separate
+  the candidates.
 - CyberMetric has no stated licence and CTIBench is CC BY-NC-SA 4.0: internal evaluation only,
   never committed (G2 pending).
 
@@ -58,7 +60,7 @@ adds a leading token, so the prompts were fed identically (VERIFIED).
 
 | gate element | status |
 |---|---|
-| eval suite (6 layers) runs end to end | NOT MET: layers 1-2 partly covered on the candidates (bits per byte, MCQ, a generation check); layers 3-6 not run |
+| eval suite (6 layers) runs end to end | NOT MET: layers 1-2 partly covered on the candidates (bits per byte, MCQ, a generation check); layers 4 and 6 run once as baselines (no separation of the candidates); layers 3 and 5 not run |
 | bake-off report | this DRAFT |
 | licence of the chosen base read | NOT MET: model-card reading only; legal read by a qualified person pending (G2) |
 | D3 decided | NOT MET: PROPOSED |
@@ -71,7 +73,7 @@ Phase 1 stays IN PROGRESS.
 |---|---|---|
 | A. Qwen3-8B-Base as working base | best on every measure so far; much better Indonesian generation (D1 needs it) | training data undisclosed (transparency goal); benchmark contamination unverifiable; larger |
 | B. Olmo 3 7B as working base | disclosed data (Dolma 3); matches the transparency goal; longer context | weaker in Indonesian likelihood and generation here; whether LoRA/SFT (D5) closes this is unmeasured (HYPOTHESIS) |
-| C. Defer | no commitment before layers 3-6 and G2 | delays Phase 2-3 planning; Phase 2 (data and licences) probably does not depend on D3 (INFERRED) |
+| C. Defer | no commitment before layers 3 and 5 and G2 | delays Phase 2-3 planning; Phase 2 (data and licences) probably does not depend on D3 (INFERRED) |
 
 Assistant's recommendation (INFERRED): the evidence favours A as a working base for experiments;
 since no Track B training has started (ROADMAP: none before the Phase 1 gate), switching later is
@@ -81,7 +83,8 @@ a values question the owner must answer. Phase 2 can start under C.
 ## Open items before the gate
 
 1. D3 decision by the owner. 2. G2: legal reading of both licences (and of the two benchmarks'
-terms). 3. Evaluation layers 3-6 on the chosen base (not yet on any candidate). 4. Optional: repeat
+terms). 3. Evaluation layers 3 and 5 on the chosen base (not yet on any candidate); layers 4 and 6 were run
+as baselines on both candidates. 4. Optional: repeat
 the generation review with a new prompt set and a blind sheet (tooling exists:
 scripts/make_blind_review.py, scripts/score_blind_review.py). 5. Optional: Qwen3 in bf16 control.
 
