@@ -1033,3 +1033,62 @@ and the rater was not blind, so no p-value is claimed.
 Qwen3-8B-Base; nothing measured favours Olmo 3 beyond noise. D3 stays PROPOSED (see DECISIONS.md).
 
 Reproduce: docs/KAGGLE_RUNBOOK.md, step 4.
+
+## Phase 2, contamination check (P2-4), first run: benchmarks against MITRE/CWE text (2026-11-29, WSL, CPU)
+
+Question: do the benchmark questions used in the bake-off share text with the MITRE ATT&CK and CWE
+documents that the project trains on? (ROADMAP warning: benchmark items built from the same sources
+may overlap with training text.)
+
+Method: scripts/check_overlap.py v0.1.0 (commit 7d33dc7 on branch feat/check-overlap; tests: 275
+passed in the same session). Share of an item's word n-grams (n = 6 and 8, lowercased word
+characters, blake2b hashes) that also occur in the corpus; "stem" is the question text only, "full"
+is the question plus the four options. Corpus: `mitre_attack_train.jsonl` (sha256 ab09c6d95158...,
+2,228 documents) and `cwe_train.jsonl` (sha256 cf8208929d12..., 983 documents), the raw source text
+(a superset of the Aegis-Sec v2 data). Benchmarks: `cti-mcq.tsv`, sha256
+11e0af8db2dae9706c6e79901d2390bcdf9746e8feccbd9ba10682df649bcc6a, downloaded on 2026-11-29 from
+`huggingface.co/datasets/AI4Sec/cti-bench` (main, revision not pinned), and `CyberMetric-500-v1.json`,
+sha256 b0dcf5cb0b51792e3134bec8cecadfe9c5ecc543fb5abfcece99f041066701a5, cloned on 2026-11-29 from
+`github.com/cybermetric/CyberMetric` (commit 294662b03be73a9c7c73918f687882c1ba637c47, printed by the owner). Control: the project's English MCQ set
+(60 items, written without access to this corpus). Neither benchmark is stored in the repository
+(CTIBench: CC BY-NC-SA 4.0; CyberMetric: no licence stated). The tool prints no question or corpus text.
+
+**Numbers printed by the owner (VERIFIED; one run):**
+
+| benchmark | n | score | items scored | with any overlap | share >= 0.5 | share >= 0.8 | max share |
+|---|---|---|---|---|---|---|---|
+| control (project EN) | 6 | stem | 48 (12 too short) | 0 | 0 | 0 | 0.0 |
+| control (project EN) | 6 | full | 60 | 0 | 0 | 0 | 0.0 |
+| control (project EN) | 8 | stem | 31 (29 too short) | 0 | 0 | 0 | 0.0 |
+| control (project EN) | 8 | full | 60 | 0 | 0 | 0 | 0.0 |
+| CTI-MCQ | 6 | stem | 2,500 | 123 | 5 | 0 | 0.619 |
+| CTI-MCQ | 6 | full | 2,500 | 216 | 0 | 0 | 0.448 |
+| CTI-MCQ | 8 | stem | 2,490 (10 too short) | 44 | 2 | 0 | 0.579 |
+| CTI-MCQ | 8 | full | 2,500 | 74 | 0 | 0 | 0.407 |
+| CyberMetric-500 | 6 | stem | 492 (8 too short) | 7 | 0 | 0 | 0.167 |
+| CyberMetric-500 | 6 | full | 500 | 13 | 0 | 0 | 0.042 |
+| CyberMetric-500 | 8 | stem | 478 (22 too short) | 0 | 0 | 0 | 0.0 |
+| CyberMetric-500 | 8 | full | 500 | 0 | 0 | 0 | 0.0 |
+
+**Reading (INFERRED).** The control shows no coincidental overlap at these n, so the overlaps below
+are not generic phrases. CyberMetric-500 shares almost no text with the corpus (none at n = 8). In
+CTI-MCQ a small share of items shares phrasing with the corpus (1.8% to 8.6% depending on n and
+score), no item reaches 0.8, and 5 stems (n = 6) and 2 stems (n = 8) reach 0.5. Item ids are the
+zero-based row index in `cti-mcq.tsv`, header excluded (VERIFIED in scripts/eval_hf_mcq.py). Flagged
+stems (VERIFIED, printed by the owner): n = 6: 754 (0.619), 344 (0.5714), 25 (0.5455), 1023 (0.5),
+1086 (0.5); n = 8: 754 (0.5789), 344 (0.5), the same two items as the first two at n = 6. The full
+result JSON (ids and fractions only, no text) is kept on the owner's machine in
+`data/benchmarks/overlap_bench.json` (git-ignored). Why these items overlap was not examined.
+
+**What this does not show.** Only verbatim phrasing is detected; paraphrase is not. Knowledge-level
+overlap is likely for CTI-MCQ: step 2 already notes that many of its questions ask for MITRE/CWE
+identifiers and names, so a model fine-tuned on this corpus could answer without any shared
+phrasing. Contamination of the base models' own pretraining data (Olmo 3, Qwen3) is not tested by
+this tool. Only English was checked (the corpus is English; the Indonesian control is uninformative).
+The CTIBench file came from an unpinned revision, and whether it is byte-identical to the file used
+on Kaggle in step 2 was not checked.
+
+**Consequence.** The bake-off numbers (step 2) are not affected: the project did not train either
+candidate on this corpus. For a later fine-tuned Track B model, report CTI-MCQ with and without the
+flagged items, treat it as partly knowledge-contaminated by design, and prefer held-out or
+project-written sets for the main claim.
