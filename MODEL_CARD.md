@@ -96,7 +96,10 @@ evaluated with window stride 4 (1,893,120 of 7,571,884 tokens). English
 independence is at source-file level only; near-duplicates were not checked.
 The earlier holdout shares source files with the training data.
 
-No task-level benchmark, safety or memorization evaluation has been run.
+No task-level benchmark or safety evaluation has been run. A memorization test (train-versus-eval
+teacher-forced loss on Model B 9x, 500 windows per set) found a difference of 0.0129 nat, i.e. no
+sign of aggregate memorization; it does not probe rare or duplicated strings and is not a privacy
+guarantee (docs/THREAT_MODEL.md, R2).
 Factuality was probed with a single prompt (the boiling point of water); this
 is not a benchmark (see docs/EXPERIMENTS.md).
 
@@ -111,7 +114,9 @@ is not a benchmark (see docs/EXPERIMENTS.md).
 - Confabulation: because Model B text sounds plausible it can mislead more
   than the rougher v4 text. Do not rely on any statement a model produces.
 - Training data is web text that may contain personal information,
-  copyrighted material and bias. Memorization of such data was not tested.
+  copyrighted material and bias. Memorization was tested only in aggregate (see above and
+  docs/THREAT_MODEL.md, R2); targeted extraction of rare strings was not done, so there is
+  no privacy guarantee.
 - No instruction tuning, safety tuning or output filtering.
 - v4 has lower loss than v3, but a generation check showed no measurable
   reduction in repetition and no coherence gain (see docs/EXPERIMENTS.md).
