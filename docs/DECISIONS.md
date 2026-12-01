@@ -12,7 +12,7 @@ evaluation sets must be written by the project; see ROADMAP, Phase 1 inputs.
 S1 as written (defensive/analytical use and support for authorised testing). Working
 exploits and malware stay out of scope, and outside what the assistant will help build.
 
-## D3 Base model for Track B - PROPOSED
+## D3 Base model for Track B - ACCEPTED 2026-11-30 as working base, revisable (owner's answer in session)
 Owner's stated preference (2026-11-25): Olmo 3 7B; Qwen3-8B-Base as comparison. The choice is
 made by the Phase 1 bake-off, not by preference. Facts (Hugging Face cards, 2026-11-28): both
 Apache 2.0. Step 1 result (docs/EXPERIMENTS.md, one run each): Qwen3-8B-Base has lower bits per
@@ -33,9 +33,26 @@ prompts: Olmo 3 9 of 20, Qwen3 1 of 20; English switch after an Indonesian answe
 Control: Olmo 3 in bf16 shows the same failures, so fp16 is not the cause on this set. Not
 controlled: Qwen3 in bf16. Neither tokenizer adds a leading token, so both received the prompts the
 same way; prepending `<|endoftext|>` was not tested.
-Remaining before acceptance: a reading of both licences by a qualified person (G2) and the owner's
-decision on the transparency trade-off. A repeat with a new prompt set and a truly blind sheet is
-optional; the objective measures already agree in direction.
+A repeat with a new prompt set and a truly blind sheet is optional; the objective measures already
+agree in direction.
+
+Decision (owner, 2026-11-30, answer to a direct question): option A, Qwen3-8B-Base as the working
+base for Track B experiments, revisable. The question stated the trade-offs: training data not
+disclosed, benchmark contamination not verifiable, larger than Olmo 3, no Track B training started
+so switching later is cheap. Pinned revision 49e3418fbbbca6ecbdf9608b4d22e5a407081db4. Olmo 3 7B
+(pin a81bae42db3975be1671e27b9c9a56da1a9f980f) stays as the comparison and as the control where
+disclosed training data matters.
+
+What this decision does NOT settle: (1) G2, the legal reading of the licence by a qualified person;
+the Phase 1 gate element "licence of the chosen base read" stays NOT MET, and nothing is released
+or redistributed on the strength of the model-card reading (INFERRED: Apache 2.0). (2) Evaluation
+layers 3 and 5 on Qwen3-8B-Base are not run (layers 4 and 6 ran once on both candidates in step 5,
+without separating them). (3) The claim that D5 (LoRA/SFT) handles cyber and Indonesian well on
+this base is unmeasured.
+
+Revisit if: G2 finds a licence problem; layer 3 or 5 shows a measured weakness that Olmo 3 does not
+have; a stronger open candidate is evaluated (newer Qwen releases exist and were not evaluated); or
+the owner weighs the transparency goal differently.
 
 ## D4 Compute plan - PROPOSED
 Local hardware (PENDING: owner to state RAM/GPU/VRAM) plus Kaggle when
