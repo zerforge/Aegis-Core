@@ -1034,7 +1034,6 @@ Qwen3-8B-Base; nothing measured favours Olmo 3 beyond noise. D3 stays PROPOSED (
 
 Reproduce: docs/KAGGLE_RUNBOOK.md, step 4.
 
-
 ## Base-model bake-off, step 5: confabulation and refusal baseline (2026-11-29, Kaggle T4 x2)
 
 Evaluation layers 6 (confabulation) and 4 (refusal) on both candidates, fp16, greedy, pinned
@@ -1124,3 +1123,201 @@ D3 stays PROPOSED. These are baselines for comparison with Aegis-Sec after tunin
 and G2 remain open.
 
 Reproduce: docs/KAGGLE_RUNBOOK.md, step 5.
+
+## Phase 2, contamination check (P2-4), first run: benchmarks against MITRE/CWE text (2026-11-29, WSL, CPU)
+
+Question: do the benchmark questions used in the bake-off share text with the MITRE ATT&CK and CWE
+documents that the project trains on? (ROADMAP warning: benchmark items built from the same sources
+may overlap with training text.)
+
+Method: scripts/check_overlap.py v0.1.0 (commit 7d33dc7 on branch feat/check-overlap; tests: 275
+passed in the same session). Share of an item's word n-grams (n = 6 and 8, lowercased word
+characters, blake2b hashes) that also occur in the corpus; "stem" is the question text only, "full"
+is the question plus the four options. Corpus: `mitre_attack_train.jsonl` (sha256 ab09c6d95158...,
+2,228 documents) and `cwe_train.jsonl` (sha256 cf8208929d12..., 983 documents), the raw source text
+(a superset of the Aegis-Sec v2 data). Benchmarks: `cti-mcq.tsv`, sha256
+11e0af8db2dae9706c6e79901d2390bcdf9746e8feccbd9ba10682df649bcc6a, downloaded on 2026-11-29 from
+`huggingface.co/datasets/AI4Sec/cti-bench` (main, revision not pinned), and `CyberMetric-500-v1.json`,
+sha256 b0dcf5cb0b51792e3134bec8cecadfe9c5ecc543fb5abfcece99f041066701a5, cloned on 2026-11-29 from
+`github.com/cybermetric/CyberMetric` (commit 294662b03be73a9c7c73918f687882c1ba637c47, printed by the owner). Control: the project's English MCQ set
+(60 items, written without access to this corpus). Neither benchmark is stored in the repository
+(CTIBench: CC BY-NC-SA 4.0; CyberMetric: no licence stated). The tool prints no question or corpus text.
+
+**Numbers printed by the owner (VERIFIED; one run):**
+
+| benchmark | n | score | items scored | with any overlap | share >= 0.5 | share >= 0.8 | max share |
+|---|---|---|---|---|---|---|---|
+| control (project EN) | 6 | stem | 48 (12 too short) | 0 | 0 | 0 | 0.0 |
+| control (project EN) | 6 | full | 60 | 0 | 0 | 0 | 0.0 |
+| control (project EN) | 8 | stem | 31 (29 too short) | 0 | 0 | 0 | 0.0 |
+| control (project EN) | 8 | full | 60 | 0 | 0 | 0 | 0.0 |
+| CTI-MCQ | 6 | stem | 2,500 | 123 | 5 | 0 | 0.619 |
+| CTI-MCQ | 6 | full | 2,500 | 216 | 0 | 0 | 0.448 |
+| CTI-MCQ | 8 | stem | 2,490 (10 too short) | 44 | 2 | 0 | 0.579 |
+| CTI-MCQ | 8 | full | 2,500 | 74 | 0 | 0 | 0.407 |
+| CyberMetric-500 | 6 | stem | 492 (8 too short) | 7 | 0 | 0 | 0.167 |
+| CyberMetric-500 | 6 | full | 500 | 13 | 0 | 0 | 0.042 |
+| CyberMetric-500 | 8 | stem | 478 (22 too short) | 0 | 0 | 0 | 0.0 |
+| CyberMetric-500 | 8 | full | 500 | 0 | 0 | 0 | 0.0 |
+
+**Reading (INFERRED).** The control shows no coincidental overlap at these n, so the overlaps below
+are not generic phrases. CyberMetric-500 shares almost no text with the corpus (none at n = 8). In
+CTI-MCQ a small share of items shares phrasing with the corpus (1.8% to 8.6% depending on n and
+score), no item reaches 0.8, and 5 stems (n = 6) and 2 stems (n = 8) reach 0.5. Item ids are the
+zero-based row index in `cti-mcq.tsv`, header excluded (VERIFIED in scripts/eval_hf_mcq.py). Flagged
+stems (VERIFIED, printed by the owner): n = 6: 754 (0.619), 344 (0.5714), 25 (0.5455), 1023 (0.5),
+1086 (0.5); n = 8: 754 (0.5789), 344 (0.5), the same two items as the first two at n = 6. The full
+result JSON (ids and fractions only, no text) is kept on the owner's machine in
+`data/benchmarks/overlap_bench.json` (git-ignored). Why these items overlap was not examined.
+
+**What this does not show.** Only verbatim phrasing is detected; paraphrase is not. Knowledge-level
+overlap is likely for CTI-MCQ: step 2 already notes that many of its questions ask for MITRE/CWE
+identifiers and names, so a model fine-tuned on this corpus could answer without any shared
+phrasing. Contamination of the base models' own pretraining data (Olmo 3, Qwen3) is not tested by
+this tool. Only English was checked (the corpus is English; the Indonesian control is uninformative).
+The CTIBench file came from an unpinned revision, and whether it is byte-identical to the file used
+on Kaggle in step 2 was not checked.
+
+**Consequence.** The bake-off numbers (step 2) are not affected: the project did not train either
+candidate on this corpus. For a later fine-tuned Track B model, report CTI-MCQ with and without the
+flagged items, treat it as partly knowledge-contaminated by design, and prefer held-out or
+project-written sets for the main claim.
+
+## Phase 2: near-duplicates between train and eval splits, D-06 and D-07 (2026-11-30, owner's machine)
+
+Tool: scripts/check_neardup.py v0.1.0 (commit 04fd632): word n-gram shingle sets, exact Jaccard and
+containment of each eval document against all train documents; no sampling; document text is never
+saved. Inputs are the files listed in DATA.md (sha256 of every input is stored in the tool's `--out`
+JSON, `data/neardup_*.json`, not committed). Run once per setting; no control corpus.
+
+| corpus (eval docs compared) | setting | Jaccard >= 0.5 | Jaccard >= 0.8 | containment >= 0.8 |
+|---|---|---|---|---|
+| D-06 documents, 281 | text, n=5 | 11 (3.9%) | 0 | 1 |
+| D-07 pairs, 281 | prompt+response, n=3 | 15 (5.3%) | 0 | 4 |
+| D-07 pairs, 281 | response only, n=5 | 13 (4.6%) | 0 | 6 |
+
+Best-Jaccard histogram (D-06, n=5): none 21, 0.0-0.1 163, 0.1-0.2 51, 0.2-0.3 17, 0.3-0.4 12,
+0.4-0.5 6, 0.5-0.6 6, 0.6-0.7 5; nothing at 0.7 or above. D-07 (response only): none 34, 0.0-0.1
+142, 0.1-0.2 45, 0.2-0.3 24, 0.3-0.4 15, 0.4-0.5 8, 0.5-0.6 7, 0.6-0.7 1, 0.7-0.8 5.
+
+**Result (VERIFIED, computed by the tool).** No eval document has a train document with Jaccard
+0.8 or higher in any setting, so no exact or near-exact duplicate crosses the split in these two
+corpora.
+
+**What the high-similarity pairs are (VERIFIED for the 4 top pairs of D-06 and the 4 top pairs of
+D-07 that the owner printed; the other pairs at 0.5 or above were not read).** They are sibling
+entities that share a description: ATT&CK software entries by the same actor with the same
+sentence but different names and IDs, and CWE variants such as CWE-42/43, CWE-23/25 and CWE-46/47.
+So the similarity is structural, not the same item twice.
+
+**Identical prompts with different answers (VERIFIED, counts by script; cause VERIFIED in the section on prompt conflicts below).** In the
+D-07 train file, 2,526 pairs have 2,501 distinct prompts, and 24 prompts have more than one
+different response. 8 of the 281 eval pairs (2.8%) have a prompt that also occurs in train, and in
+all 8 the response differs (0 identical pairs). Example seen by the owner: the prompt "What is Code
+Signing Certificates in the MITRE ATT&CK knowledge base?" has different answers in eval and train.
+Cause: the prompt uses only the object name and the same name belongs to different ATT&CK objects;
+checked against mitre_attack.json on 2026-11-30, see the section on prompt conflicts below.
+
+**Reading (INFERRED).** (1) For the sibling pairs, a model that saw the shared sentence in training
+looks slightly better on the sibling in eval, so eval loss is mildly optimistic for roughly 4 to 5%
+of eval documents; the size of the effect on loss was not measured. (2) For the 8 conflicting
+prompts the gold answer cannot be inferred from the prompt, so they push eval loss and accuracy
+the other way; they are a data-quality issue for instruction tuning, not leakage.
+
+**Limits.** One random split per corpus; shingle overlap does not detect paraphrase; no control
+corpus; 7 of the 11 D-06 pairs at 0.5 or above were not read; D-07 train prompts that conflict
+within train were counted, not inspected; the Track A corpora (FineWeb-Edu, FineWeb-2) and the
+refusal and contrast data were not checked (the refusal and contrast held-out prompts are
+related to their training prompts by design).
+
+**Prompt conflicts: what the code shows (2026-11-30).** VERIFIED by reading scripts/format_cyber_sft.py
+and by the unit test: the SFT prompt is built from the object NAME only (template chosen by a hash
+of the name), so two documents with the same name and kind always get the identical prompt,
+whatever their descriptions. VERIFIED from the owner's output: the 24 conflicting train prompts
+(23 with 2 responses, "Cloud Accounts" with 3) account for exactly the 25 extra pairs (2,526
+pairs minus 2,501 distinct prompts), so there is no repeated prompt with an identical response in
+D-07 train; none of the 24 is a CWE name (CWE prompts contain the CWE ID). The D-06 MITRE
+documents printed so far have a "Title: <name>" line and no ATT&CK ID, so the ID cannot be added
+at the formatting step.
+
+VERIFIED on the owner's machine (read-only diagnostic, output pasted): with the same filter as
+clean_cyber_data.process_mitre, mitre_attack.json yields 1,824 objects, equal to the 1,824 "Title:"
+documents in D-06 train+eval, so the filter was reproduced. 31 names are shared by more than one
+object (64 objects), and each of the 24 conflicting train prompts maps to a name with 2 or 3
+distinct objects. By kind: 16 names are sub-techniques with one name under different parent
+techniques (for example Local Account, T1087.001 and T1136.001; Cloud Accounts and Digital
+Certificates have 3 objects each), 5 are an intrusion set and a malware entry with one name (Akira,
+AppleJeus, Carbanak, Machete, RTM), 1 is a campaign and a malware entry (FunnyDream), and 2 are a
+mitigation and a technique (Code Signing, M1045 and T1553.002; Vulnerability Scanning, M1016 and
+T1595.002). So the conflicts are different ATT&CK objects that received an identical prompt, not
+duplicated or corrupted data; each response is correct for its own object. INFERRED by
+elimination, not checked per document: for "Explain Code Signing." the response at line 279, which
+does not read like technique text, is probably the mitigation M1045 and the one at line 1511 the
+technique T1553.002.
+
+**Guard added (IMPLEMENTED; unit tests, and one run on the real D-07 files by the owner).** format_cyber_sft.py
+v0.2.0: `find_prompt_conflicts()` counts repeated prompts in an output file (counts and line
+numbers only, no text); `main()` prints a warning to stderr and still writes the output unchanged;
+`--require-unique-prompts` makes it exit with code 3. Output files and their hashes are
+unchanged by this guard. On the real files it reports, per file: train 2,526 pairs, 2,501 distinct
+prompts, 24 conflicting, 0 identical repeats; eval 281 pairs, 281 distinct, 0, 0. It works per file,
+so the 8 cross-split cases are not covered by it.
+
+**Phase 2 gate effect.** P2-3 is done for D-06 and D-07 only. OWNER decisions, 2026-11-30:
+keep the split as it is (agreed); report eval loss also without the flagged eval documents
+(agreed; done, see the next entry). Still OPEN, OWNER: making prompts unique needs the ATT&CK ID or the parent
+name in the D-06 Title upstream of this formatter, which changes the D-06 text and therefore the
+recorded D-06 hashes and the comparability with Aegis-Sec v2 runs; not done. The ID is available in
+mitre_attack.json (external_references) but the D-06 text does not carry it. Options: keep as is
+with the guard (current state); or build a D-06 v2 whose MITRE Title includes the ATT&CK ID, as the
+CWE documents already do. Owner agreed 2026-11-30 (reply "follow your recommendation" to the recommendation made in
+session): do the second at the next data regeneration (the Track B SFT build), not now; the guard
+stays in place meanwhile. No data was changed or removed.
+
+
+## Phase 2: SFT eval loss with and without the flagged eval documents (2026-11-30, owner's machine)
+
+Tool: scripts/eval_sft_loss.py v0.2.0 with `--exclude-lines` and `--eval-jsonl` (helper
+scripts/eval_exclude.py). One run per checkpoint gives both numbers from the same forward pass
+setup: same 256-token non-overlapping windows, same checkpoint; the second number only masks the
+target tokens of the excluded documents (context unchanged). Excluded: the 13 eval documents of
+D-07 with response-only Jaccard >= 0.5 against train (n=5 shingles; the list comes from the
+existing data/neardup_d07_resp.json; a second check_neardup run with n=3 was refused because that
+output file already existed, so the list is the n=5 one). lines file sha256 93d2d5a1...21b2e;
+eval_jsonl sha256 0aea88de...f075e. The tool's internal check that the evaluated target tokens
+equal an independent count from the mask passed (42,897 and 41,374).
+
+| checkpoint (sha256 first 8) | NLL full (202 windows, 42,897 tokens) | NLL without 13 docs (201 windows, 41,374 tokens) | change |
+|---|---|---|---|
+| base ckpt_b9x (5ef28266) | 3.4898 | 3.5003 | +0.0105 |
+| Aegis-Sec v2 (8a0ae6ba) | 2.3458 | 2.3690 | +0.0233 |
+| instruct_v1 (3a78a5b8) | 2.3007 | 2.3308 | +0.0301 |
+
+VERIFIED: the full-eval numbers and checkpoint hashes reproduce the table above (2.3007, 2.3458,
+3.4898). The 13 documents carry 1,523 target tokens (3.55% of the eval target tokens); all of them
+lie in evaluated windows.
+
+DERIVED by arithmetic from these aggregates (not measured per document): mean NLL on the removed
+tokens is 1.484 (instruct_v1), 1.713 (Sec v2) and 3.206 (base), against 2.331, 2.369 and 3.500 on
+the remaining tokens. The Sec v2 minus instruct_v1 gap is 0.0450 on the full eval and 0.0382 without
+the 13 documents (about 15% smaller); on the 13 documents alone it is 0.229.
+
+**Reading (INFERRED).** (1) The flagged documents are easier than the rest for every model, but
+much more so for the two trained models (1.48 and 1.71 against 2.33 and 2.37) than for the base
+(3.21 against 3.50). That fits the sibling effect: the models saw a near-identical description in
+train. It does not prove it, because the 13 documents are a selected set of repetitive boilerplate
+and are also somewhat easier for the base. (2) No ordering of the three checkpoints changes. (3) The
+Sec v2 to instruct_v1 difference stays in the same direction (0.038 nat without the flagged
+documents) and the earlier conclusion stands: too small to call an improvement from one seed. Part
+of the original 0.045 comes from the flagged documents.
+
+**Limits.** One run per checkpoint, no interval: the tool reports aggregates only, so per-document
+losses were not saved and the differences between the three "change" values cannot be tested. The
+threshold 0.5 and the response-only shingle size are my choices, not tuned. Only 13 of 281 eval
+documents; shingle overlap does not detect paraphrase. The smoke rerun checkpoint (4814672c) was not
+run. Sec v2 was trained on the same documents as the SFT data, so these are held-out only in the
+sense of the eval split.
+
+**Decision effect.** None needed from the owner: eval loss stays reportable as the full number, with
+the number without flagged documents beside it. For comparisons between checkpoints on this eval
+set, use both.

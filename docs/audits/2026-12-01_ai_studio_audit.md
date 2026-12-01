@@ -1,0 +1,33 @@
+# External AI audit of 9 files, checked against the code (2026-12-01)
+
+Source: a report the owner obtained by uploading model.py, README.md, MODEL_CARD.md,
+data_loader.py, eval_hf_mcq.py, eval_sft_loss.py, train.py, ROADMAP.md and THREAT_MODEL.md to Google
+AI Studio (13 findings: 3 "critical", 6 "medium", 4 "low"). The report is treated as a list of
+hypotheses, not as evidence: each finding was checked by reading the files on main (commit e6b5fea;
+train.py 0.3.1, eval_hf_mcq.py 0.3.0, data_loader.py 0.2.0) and, where possible, by running code.
+The report calls one file "eval_sft.py"; the file is scripts/eval_sft_loss.py. Its severity labels
+were not reliable (see findings 1 and 3). Labels: VERIFIED (read or run), INFERRED, NOT VERIFIED.
+
+| # | claim (short) | check | result | severity here | action |
+|---|---|---|---|---|---|
+| 1 | get_batch reloads meta, stats and memmaps every step: I/O bottleneck, fd exhaustion | code read; real `load_split` timed on synthetic shards in a sandbox | The reload is real (VERIFIED). Cost: 49 microseconds per call with 1 shard, 249 with 8 shards of 2M tokens (sandbox disk, not the owner's machine). "Critical" is not supported. The fd claim contradicts CPython reference counting (INFERRED, not tested) | negligible | none; revisit with 100+ shards or a data dir on a slow filesystem (for example /mnt/c under WSL) |
+| 2 | `train.py evaluate()` averages batch means in --sft mode | code read | VERIFIED: with the -1 mask each batch mean is over that batch's response tokens, and batches are weighted equally. Affects only the logged eval_loss of --sft runs, not training. The 2.2645 vs 2.3007 comparison in EXPERIMENTS may include this effect; not separated from the window-sampling difference | low | backlog (Track A trainer): token-weighted sum |
+| 3 | prompt ends "Answer:" but scoring tokens are " A".." D": boundary mismatch | code read | Premise NOT VERIFIED. For byte-level BPE with a regex pre-tokenizer the space attaches to the next word, so ":" and " A" are separate tokens, as in the few-shot text (INFERRED from the design, not tested on the Qwen3 or Olmo 3 tokenizers here). Both models score far above chance (CyberMetric 86 to 93%), which a gross mismatch would probably not allow (INFERRED). A cheap diagnostic is still reasonable | low | add a boundary check and the probability mass on the four letters to eval_hf_mcq.py (with the rotation work) |
+| 4 | --init-ckpt does not check tokenizer hash or config; init file is re-read on --resume | code read | VERIFIED. Checkpoints always carry tokenizer_sha256 and model_cfg (resume and generate.load_model index them), so enforcing is compatible with checkpoints saved by this trainer (INFERRED for all existing ones). Same-shape/different-tokenizer loads would pass silently today. The re-read on --resume is a harmless cost | low to medium (Track A only) | backlog (Track A trainer) |
+| 5 | generate(): temperature 0 gives inf/NaN in fp16; top_k<=0 crashes; no eval() | code read; grep of callers | VERIFIED in code. Overflow needs fp16 and no repo path was found that does that (eval_memorization.py's dtype was not checked); generate.py rejects temperature <= 0 and top_k < 1 before calling. THREAT_MODEL R2 states that temperature 0.0 is greedy in effect, so changing generate() could change validated numbers | low | none; do not touch without re-running the memorization test |
+| 6 | window_nll assumes CPU and eval mode | code read | VERIFIED but the only caller (main) uses load_model, which is CPU and eval | low | none |
+| 7 | CUDA RNG is not saved or restored on --resume | code read; tests listed | VERIFIED: only torch.get_rng_state is stored. Resume identity is tested on CPU; with dropout > 0 on CUDA a resumed run cannot match an uninterrupted one | low | backlog; needs a CUDA machine to test |
+| 8 | empty test list crashes MCQ evaluation | code read | VERIFIED but it fails loudly: --show-first gives IndexError; summarize reaches wilson(0, 0), a ValueError with an unhelpful message | low | fix with the eval_hf_mcq.py patch |
+| 9 | THREAT_MODEL R2/R8/G1 and MODEL_CARD contradict each other | read all cited passages | VERIFIED. R2 says both "No memorization measurement exists" and "Status: MEASURED"; its Limits and Next still describe the first run; R8 says the card has no confabulation warning, but the card now has one; the card says no memorization evaluation was run and that it was not tested. Also found here, not by the report: the R2 Status sentence "the model has not memorized the training data" overclaims for a random-window aggregate test | medium (governance accuracy) | corrected in this change; the toned-down R2 wording is the assistant's edit, the owner decides |
+| 10 | int() inconsistency on info["tokens"]; shards without targets waste retries | code read | VERIFIED, trivial: meta files written by prepare_* hold integers; get_batch_sft retries and then fails clearly | trivial | none |
+| 11 | --only-reviewed reads the file twice; ids may collide | code read | VERIFIED: the double read is harmless; duplicate ids would collapse --save-preds keys, and nothing asserts uniqueness | low | add an id-uniqueness check with the eval_hf_mcq.py patch |
+| 12 | redundant hashlib import and inline hash in train.py; log.jsonl gets duplicate steps after a crash and --resume | code read | VERIFIED both | low | backlog (Track A trainer) |
+| 13 | docstring versions differ from __version__; ROADMAP says SFT code is not merged | code read; file presence on main | VERIFIED: train.py docstring v0.2.0 vs 0.3.1, eval_hf_mcq.py v0.1.0 vs 0.3.0. ROADMAP "Training rule" says the SFT code is on branch fase0-sft and not merged, but --sft, get_batch_sft, prepare_sft.py and format_cyber_sft.py exist on main | low | docstrings: fix when those files are next edited; ROADMAP: fix after the open branches are merged (they edit the same file) |
+
+Summary: the descriptions of what the code does are accurate for findings 1, 2, 4, 6, 7, 8, 10, 11,
+12 and 13, and for 5 (but the failure it describes is not reachable from the current callers); the
+premise of 3 is not verified. The severities are not reliable: none of the three "critical" items is
+critical (1 is negligible, 2 is a logging metric, 3 rests on an unverified premise). The most useful finding is the documentation drift (9), which is
+corrected in this change. Findings 2, 4, 7 and 12 concern the Track A trainer only and are kept as a
+backlog; Track B (an adapted 7-8B base) does not use scripts/train.py.
+The report did not examine the tests, the data pipeline scripts or the Kaggle evaluation runs.

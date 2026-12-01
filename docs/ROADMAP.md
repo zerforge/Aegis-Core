@@ -25,8 +25,8 @@ Each phase ends only when its gate is met with recorded evidence.
 | # | Phase | Exit gate (all written, with hashes/counts) | Status |
 |---|-------|---------------------------------------------|--------|
 | 0 | Governance foundation | ROADMAP, DECISIONS, updated THREAT_MODEL merged; owner answers D1-D6 | IN PROGRESS |
-| 1 | Evaluation and base choice | Fixed eval suite (6 layers) runs end to end; bake-off report; licence of chosen base read | IN PROGRESS (bake-off: bits per byte, English MCQ, parallel Indonesian/English MCQ and Indonesian generation, confabulation and refusal baselines done; MCQ is at ceiling; generation review was not blind; D3 acceptance and G2 licence reading pending) |
-| 2 | Data and licences | Each source audited per S2/DATA.md; train/eval split, near-dup and contamination check | NOT STARTED |
+| 1 | Evaluation and base choice | Fixed eval suite (6 layers) runs end to end; bake-off report; licence of chosen base read | IN PROGRESS (bake-off: bits per byte, English MCQ, parallel Indonesian/English MCQ and Indonesian generation, confabulation and refusal baselines done; MCQ is at ceiling; generation review was not blind; D3 accepted 2026-11-30 as a revisable working base; G2 licence reading pending) |
+| 2 | Data and licences | Each source audited per S2/DATA.md; train/eval split, near-dup and contamination check | IN PROGRESS (inventory drafted in docs/DATA_INVENTORY.md; gaps listed; nothing closed yet) |
 | 3 | Domain adaptation | LoRA/SFT first; CPT only if a gap is measured; results vs base | NOT STARTED |
 | 4 | Instruction and safety tuning | S4(b) refusal set measured, failures recorded | NOT STARTED |
 | 5 | Isolated capability tests | Isolated range only; written authorisation; no external targets | NOT STARTED |
@@ -93,8 +93,8 @@ measured in Phase 1.
 
 ## Training rule
 
-No training run for Track B before the Phase 1 gate. Track A SFT code exists
-on branch `fase0-sft` (not merged to main; 215 tests pass on the owner's machine).
+No training run for Track B before the Phase 1 gate. Track A SFT code is on main
+(merged from `fase0-sft` and later branches; 348 tests passed on main on 2026-12-01, owner's pytest output).
 Runs recorded in docs/EXPERIMENTS.md: SFT with response-only loss, a fixed behavioural
 suite, and a refusal/over-refusal experiment. These validate the method on a 33.7M model;
 they do not show capability and say nothing about 7-8B models.

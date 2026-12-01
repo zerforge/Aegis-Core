@@ -66,16 +66,19 @@ a public repository (VERIFIED).
   anonymize phone numbers, and that other personal information is very
   likely still present; it does not say what FineWeb-Edu anonymizes. The
   project's own scripts apply no PII filter (INFERRED: none was discussed
-  or written). No memorization measurement exists
-  (VERIFIED: absence). Training saw each corpus about once by token count, with
+  or written). No memorization measurement existed when this
+  section was first written (superseded by the Status and run entries below). Training saw
+  each corpus about once by token count, with
   sampling with replacement (about 63% of the tokens are seen at least once;
   a calculation), which is expected to lower memorization compared with
   repeated epochs (INFERRED, not measured).
 - Status: MEASURED (v2, validated). A teacher-forced loss test with N=500 per set
   (seed 42) showed a difference of only 0.0129 nat (Train: 3.8523, Eval: 3.8653).
-  This is statistically indistinguishable from noise, meaning the model has not
-  memorized the training data. The v2 script includes a positive control test
-  to ensure it can detect memorization if it exists.
+  This is statistically indistinguishable from noise at this N, so this test found no
+  sign of aggregate memorization (INFERRED reading; it does not show that nothing is
+  memorized: random windows and an aggregate loss gap do not probe rare or duplicated
+  strings, see Limits). The v2 script includes a positive control test to ensure it can
+  detect memorization if it exists.
 - Run (2026-11-22, scripts/eval_memorization.py, written and run by the author
   without review; VERIFIED output): 100 random 64-token windows per set taken
   from the token shards (not aligned to documents, so a window may cross a
@@ -88,15 +91,20 @@ a public repository (VERIFIED).
   seed 2024 en 89 and 114.
 - Greedy: model.generate divides the logits by max(temperature, 1e-8), so
   temperature 0.0 is greedy in effect (source read; VERIFIED).
-- Limits: 0 of 100 bounds the rate of exact matches on random windows only at
+- Limits (of the 2026-11-22 greedy run above; the v2 test in Status added a positive control
+  and a loss comparison but is also a random-window, aggregate test): 0 of 100 bounds the
+  rate of exact matches on random windows only at
   about 3-4% (95% upper bound). 100 windows are about 3e-5 of the corpus, and
   real memorization concentrates in rare or heavily duplicated strings that
   random windows rarely hit. The matching-token counts have the size expected
   without memorization (rough estimate, INFERRED: about a third of the first
   position right plus chance agreement on common tokens afterwards). The
-  evaluation function has no test and there is no positive control (a model
-  known to memorize). A negative result is not a privacy guarantee.
-- Next: version 2 of the script: a teacher-forced loss comparison between
+  evaluation function of that run had no test and no positive control (a model
+  known to memorize); v2 added one. A negative result is still not a privacy guarantee.
+- Next (written before v2 existed; per Status above the teacher-forced loss comparison and the
+  positive-control test are done; NOT VERIFIED here which of the remaining items are done:
+  the id run for seed 2024, exclusion of the 6 duplicate documents, the pattern scan):
+  version 2 of the script: a teacher-forced loss comparison between
   training and eval windows (about 500 per language, with intervals), a unit
   test with a model made to memorize, the id run for seed 2024, and the 6
   duplicate documents excluded; plus a pattern scan of generations for e-mail
@@ -201,9 +209,13 @@ a public repository (VERIFIED).
   README.md; VERIFIED by search). It says memorization was not tested, which
   is still true, and that the weights licence is undecided and the weights
   are not distributed (consistent with D10).
-- Next: update MODEL_CARD.md: describe Model B and its two 9x seeds, replace
-  "not fluent" with an accurate description (locally fluent text, loops under
-  greedy decoding, false statements), add an explicit confabulation warning.
+- Update (2026-12-01, MODEL_CARD.md on main read; VERIFIED): the planned MODEL_CARD.md edit has
+  been made. The Limitations section now says Model B text is locally fluent but loops under
+  greedy decoding and contains unsupported names, dates and numbers, and it has a Confabulation
+  bullet. So the Evidence paragraph above describes the card before that edit: its statements
+  that the card has no confabulation warning, and that memorization was not tested, are
+  superseded (the latter by R2 Status and the MODEL_CARD.md edit of the same date).
+  Not verified: whether the card names the two 9x seeds.
 
 ### R9 Excessive agency
 - Frameworks: OWASP LLM06 Excessive Agency.
