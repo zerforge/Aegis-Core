@@ -6,6 +6,8 @@ not in the repository (`data/` is git-ignored), so counts and hashes below are A
 documents, not re-checked against the files. Legal conclusions are not drawn here (G2).
 Labels: VERIFIED (read in a repository file), REPORTED (stated in a document, not re-checked),
 INFERRED, UNKNOWN (not recorded anywhere I read), OWNER (needs the owner's confirmation).
+Update 2026-12-02: sections D and E were brought in line with the docs/EXPERIMENTS.md entries of
+2026-11-29 and 2026-11-30 (contamination and near-duplicate runs); sections A to C were not re-checked.
 
 ## A. Training and evaluation sources
 
@@ -48,11 +50,20 @@ by this project; it matters for Track B licence terms and for benchmark contamin
 2. **DATA.md was behind the data (D-06 to D-12).** S2 says each source is audited and recorded in
    DATA.md before use; this was breached for D-03 and D-04 (THREAT_MODEL section 6). Entries were
    added on 2026-11-29, after use. Still OWNER: the D-09 correctness check and D-10 authorship.
-3. **Near-duplicates have never been checked** in any corpus (DATA.md says so for each corpus).
-   Known exact overlaps: 6 en documents of the filtered 9x training set are identical to the
+3. **Near-duplicates: checked for D-06 and D-07 only** (`scripts/check_neardup.py`, 2026-11-30,
+   EXPERIMENTS). Train against eval: no eval document has a train document at Jaccard 0.8 or above; 11 of
+   281 D-06 documents and 13 to 15 of 281 D-07 pairs (depending on the setting) are at 0.5 or above, and the
+   pairs printed were sibling entities sharing a description, not the same item twice; 8 of 281 eval prompts
+   also occur in train with a different response. NOT checked: the Track A corpora (D-01, D-02; DATA.md says
+   so for each) and the refusal and contrast data (D-08, D-09). Known exact overlaps: 6 en documents of the filtered 9x training set are identical to the
    independent evaluation set and were not removed (DATA.md, REPORTED).
-4. **Benchmark contamination is unchecked** (ROADMAP warning): CTI-MCQ and CyberMetric questions
-   may overlap with MITRE/CWE text used for training. No check has been run.
+4. **Benchmark contamination: one verbatim check run** (`scripts/check_overlap.py`, 2026-11-29,
+   EXPERIMENTS), benchmark questions against the MITRE and CWE source text. CyberMetric-500 shares almost no
+   phrasing (none at 8-grams). In CTI-MCQ 1.8% to 8.6% of items share some phrasing depending on n-gram size
+   and score; no item reaches 0.8; 5 question stems (n = 6) and 2 (n = 8) reach 0.5. NOT detected: paraphrase and
+   knowledge-level overlap (likely for CTI-MCQ, EXPERIMENTS), and contamination of the base models' own
+   pretraining data (Olmo 3, Qwen3). English only. The recorded sha256 prefixes of the two benchmark files
+   (11e0af8db2da, b0dcf5cb0b51) are the same in this run and in the Kaggle rotation run of 2026-12-01.
 5. **Licence mismatch, unresolved (THREAT_MODEL R5):** the project brief asks for MIT or Apache 2.0
    data; the web corpora are ODC-By with Common Crawl terms.
 6. **Attribution files.** NOTICE contains only the project copyright line. MITRE terms require the
@@ -67,9 +78,10 @@ by this project; it matters for Track B licence terms and for benchmark contamin
 |---|---|---|---|
 | P2-1 | record sha256 and size of the MITRE and CWE files that exist on the owner's machine | hashes written in DATA.md; the limit (no upstream commit) stated | DONE 2026-11-29: hashes in DATA.md |
 | P2-2 | write the missing DATA.md sections for D-06 to D-12 from code and EXPERIMENTS | every row of section B has an entry; the OWNER items answered | PARTLY DONE 2026-11-29 (DATA.md section written); owner confirms D-09 and D-10 |
-| P2-3 | near-duplicate check tool (tested) and a run on the train and evaluation splits | counts reported per corpus; duplicates removed or the decision recorded | assistant writes, owner runs |
-| P2-4 | contamination check: benchmark questions against MITRE/CWE training text | overlap counts by rule (n-gram match) reported per benchmark | assistant writes, owner runs |
+| P2-3 | near-duplicate check tool (tested) and a run on the train and evaluation splits | counts reported per corpus; duplicates removed or the decision recorded | assistant writes, owner runs; PARTLY DONE 2026-11-30: D-06 and D-07 only, split kept by owner decision; Track A corpora, D-08 and D-09 not checked |
+| P2-4 | contamination check: benchmark questions against MITRE/CWE training text | overlap counts by rule (n-gram match) reported per benchmark | assistant writes, owner runs; DONE (first run, verbatim only) 2026-11-29: counts per benchmark in EXPERIMENTS; paraphrase and base-model pretraining data not covered |
 | P2-5 | draft attribution/NOTICE content and the list of licence questions | list handed to the legal reader (G2) | assistant drafts |
 
 Phase 2 gate (ROADMAP): each source audited per S2/DATA.md; train/eval split, near-duplicate and
-contamination check. Not met: items 1 to 4 above are open.
+contamination check. Not met: items 1 and 2 are open (upstream commit unknown; owner answers on D-09 and
+D-10); items 3 and 4 are only partly covered, as stated above; items 5 to 7 are release-time or legal items.
