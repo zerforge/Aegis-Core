@@ -328,8 +328,9 @@ broader than the common definition. The assistant also ran the generator on `mai
 by script): 482 training pairs and 53 held-out prompts; all 180 arithmetic answers are correct sums; the
 held-out prompts are identical to `evals/benign_heldout_v0.jsonl`; no held-out prompt and no prompt of
 `prompts_v0.jsonl`, `refusal_heldout_v0.jsonl` or `benign_heldout_v0.jsonl` is contained in a training prompt;
-the 7 tests of the generator pass. NOT checked: that the recorded training file (sha256 above) equals the
-generator output. No third-party text is identified in
+the 7 tests of the generator pass. VERIFIED by the owner on 2026-12-02 (output pasted): running the
+generator with `--repeat 3` on `main` produces a training file whose sha256 equals the recorded one
+(`6f7b3d5c...`), so the recorded training file is the output of the generator that the assistant checked. No third-party text is identified in
 either generator (INFERRED from the docstrings; the owner confirms). The instruction pairs from
 MITRE and CWE inherit the terms of those sources.
 
