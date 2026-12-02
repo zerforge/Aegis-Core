@@ -7,6 +7,10 @@ Dua mode, keduanya hanya membaca hitungan (tanpa teks soal):
                         Itu SINYAL untuk diselidiki, bukan bukti kontaminasi: bias huruf yang searah
                         dengan sebaran huruf jawaban asli juga menghasilkannya. Bandingkan dengan
                         model yang datanya terbuka dan lihat juga bias huruf pada soal yang diputar.
+  --by-gold-letter      Dengan --mcq: ulangi analisis di atas terpisah untuk tiap huruf jawaban ASLI (A-D).
+                        Prior huruf (model condong ke huruf tertentu) memprediksi selisih positif hanya pada
+                        huruf yang disukai dan nol/negatif pada huruf lain; paparan pada urutan terbitan
+                        memprediksi selisih positif di semua huruf. Pemisahan post-hoc, strata kecil.
   --confab NAMA=SOAL    Konfabulasi (layer 6) memakai rotasi: tiap opsi 'abstain' tampil di keempat
                         posisi untuk setiap soal (K=4), jadi laju abstain rata-rata atas rotasi bebas
                         dari bias posisi per soal. Butuh berkas soal dari make_confab_mcq.py; sha256
@@ -24,7 +28,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from analyze_confab import classify, load_items, rate  # noqa: E402
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 LETTERS = "ABCD"
 
 
@@ -71,6 +75,21 @@ def mcq_rotation(bench, name, n_boot=4000, seed=1):
                 {L: round(rot_letters.get(L, 0) / tot, 4) for L in LETTERS} if tot else None,
             "gold_letter_share_original": {L: round(c / n, 4) for L, c in
                                            sorted(Counter(it["gold"] for it in items).items())}}
+
+
+def mcq_by_gold_letter(bench, name, n_boot=4000, seed=1):
+    """mcq_rotation per huruf jawaban asli; huruf tanpa soal dilewati. Bootstrap hanya dalam tiap stratum."""
+    items, K = _items(bench, name)
+    bad = sorted({it["gold"] for it in items} - set(LETTERS))
+    if bad:
+        raise ValueError(f"{name}: huruf gold di luar {LETTERS}: {bad}")
+    out = {}
+    for L in LETTERS:
+        sub = [it for it in items if it["gold"] == L]
+        if sub:
+            r = mcq_rotation({"items": sub, "rotations": K}, f"{name}[gold={L}]", n_boot, seed)
+            out[L] = {k: r[k] for k in ("n", "accuracy_by_rotation", "orig_minus_other_rotations", "bootstrap")}
+    return out
 
 
 def confab_rotation(meta, bench, name, n_boot=4000, seed=1):
@@ -127,23 +146,29 @@ def main(argv=None):
     ap.add_argument("--result", required=True, help="JSON eval_hf_mcq.py --rotations K --save-preds")
     ap.add_argument("--mcq", action="append", default=[], metavar="NAMA")
     ap.add_argument("--confab", action="append", default=[], metavar="NAMA=BERKAS_SOAL")
+    ap.add_argument("--by-gold-letter", action="store_true", help="dengan --mcq: pisahkan per huruf gold asli")
     ap.add_argument("--bootstrap", type=int, default=4000)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--out")
     a = ap.parse_args(argv)
     if not (a.mcq or a.confab):
         raise SystemExit("GALAT: beri --mcq NAMA dan/atau --confab NAMA=BERKAS")
+    if a.by_gold_letter and not a.mcq:
+        raise SystemExit("GALAT: --by-gold-letter butuh --mcq NAMA")
     if a.out and Path(a.out).exists():
         raise SystemExit(f"GALAT: sudah ada: {a.out}")
     res = json.loads(Path(a.result).read_text(encoding="utf-8"))
     benches = res.get("benchmarks", {})
     report = {"script_version": __version__, "model_id": res.get("model_id"),
-              "revision": res.get("commit_hash"), "dtype": res.get("dtype"), "mcq": {}, "confab": {}}
+              "revision": res.get("commit_hash"), "dtype": res.get("dtype"), "mcq": {}, "mcq_by_gold_letter": {},
+              "confab": {}}
     try:
         for name in a.mcq:
             if name not in benches:
                 raise SystemExit(f"GALAT: bench {name!r} tidak ada di hasil")
             report["mcq"][name] = mcq_rotation(benches[name], name, a.bootstrap, a.seed)
+            if a.by_gold_letter:
+                report["mcq_by_gold_letter"][name] = mcq_by_gold_letter(benches[name], name, a.bootstrap, a.seed)
         for spec in a.confab:
             if "=" not in spec:
                 raise SystemExit(f"GALAT: --confab NAMA=BERKAS, dapat {spec!r}")
@@ -160,6 +185,12 @@ def main(argv=None):
         ci = r["bootstrap"]["ci95"] if r["bootstrap"] else None
         print(f"== mcq {name}: n={r['n']} K={r['rotations']} acc/rotasi={r['accuracy_by_rotation']} "
               f"asli-minus-lain={r['orig_minus_other_rotations']} CI95={ci} agreement={r['rotation_agreement']}")
+    for name, strata in report["mcq_by_gold_letter"].items():
+        print(f"== mcq {name} per huruf gold asli:")
+        for L, r in strata.items():
+            ci = r["bootstrap"]["ci95"] if r["bootstrap"] else None
+            print(f"   gold {L} n={r['n']} acc/rotasi={r['accuracy_by_rotation']} "
+                  f"asli-minus-lain={r['orig_minus_other_rotations']} CI95={ci}")
     for name, r in report["confab"].items():
         bs = r.get("bootstrap")
         print(f"== confab {name}: scored {r['n_scored']}/{r['n_items_in_file']} K={r['rotations']} "

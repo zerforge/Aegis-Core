@@ -1391,7 +1391,7 @@ Result file `cmp_olmo_vs_qwen.json` sha256 9a01bd75aa242fe9b3b3c0521e294fec5c861
   25%); this is weakened but not excluded by the near-uniform chosen-letter shares both models show on
   CyberMetric (21-28% across rotations); (c) rotation breaking options that refer to other options by position or letter
   ("both A and B", "all of the above"), which lowers rotated accuracy for reasons unrelated to memorisation. (c)
-  was NOT checked; it needs the option texts and can be done as a count on the local copy of the file.
+  was NOT checked in this entry; the follow-up entry below checked (c) and tested (b).
 - *Layer 5 status.* Partly covered by this order-sensitivity signal on two benchmarks; not closed (no data-side
   check, no privacy or memorisation test). Olmo's pretraining data is published, so a data-side check may be possible for
   Olmo only (not verified); it was not done. ROADMAP and BAKEOFF_REPORT wording on layers 3 and 5 is not changed by this entry.
@@ -1401,3 +1401,62 @@ CyberMetric questions as step 2; Qwen3 (8.2B) is larger than Olmo (7B); the pair
 difficulty but not model size or other differences between the two models; the bootstrap resamples questions,
 not runs. CTIBench is CC BY-NC-SA 4.0 and CyberMetric states no licence: the result files contain question ids
 and letters only (no text), the benchmark files stay out of the repo.
+
+## Phase 1, layer 5 signal, follow-up: option references and gold-letter split (2026-12-02)
+
+Purpose: separate the explanations (b) and (c) of the CTI-MCQ order-sensitivity signal above, using only the
+saved result files from the rotation run (no new GPU run). The benchmark files are the owner's local copies;
+`scripts/check_option_refs.py` and `scripts/analyze_rotation.py --by-gold-letter` verify sha256 against the
+result files (the first stops on a mismatch). Single runs, same subsets, same bootstrap (questions, 4,000
+resamples, seed 1).
+
+**(c) Options that refer to other options (`scripts/check_option_refs.py` 0.1.0).** Run by the owner on the local
+benchmark copies; the printed counts were pasted into the session; the output files `refs_olmo3_7b.json` and
+`refs_qwen3_8b.json` stay outside the repo and their sha256 was not recorded. The rule is a regex heuristic with
+three categories (letter combinations such as "A and B", phrases such as "option B", "all/none of the above");
+its recall was not measured. Of the 26 matching option texts the owner displayed, all were genuine references
+(precision looked high on that sample only).
+- Flagged questions: CTI-MCQ 34 of 2,500 (12 of the 500 scored); CyberMetric 10 of 500 (10 of the 496 scored).
+- Original minus other rotations on the questions without flagged options, in points (95% CI):
+
+| | Olmo, all -> without flagged | Qwen3, all -> without flagged |
+|---|---|---|
+| CTI-MCQ (488 questions) | +8.6 -> +8.5 (+5.3 to +11.8) | +5.3 -> +5.5 (+2.9 to +8.1) |
+| CyberMetric (486 questions) | +0.1 -> 0.0 (-2.3 to +2.3) | +1.1 -> +1.0 (-0.5 to +2.5) |
+
+The 12 and 10 flagged questions are too few to interpret on their own. At the scale this rule can see, (c) does not
+explain the CTI-MCQ gap; references written in forms the rule does not match are not excluded.
+
+**(b) Gap by original gold letter (`scripts/analyze_rotation.py` 0.2.0, `--by-gold-letter`).** A letter prior
+predicts a positive gap only for the letters the model prefers and zero or negative for the others; exposure to the
+published order predicts a positive gap for every letter. The prediction was written before the numbers were
+computed. Original minus other rotations, in points (95% CI, bootstrap within each letter's questions):
+
+| gold letter (n) | CTI-MCQ Olmo | CTI-MCQ Qwen3 | CyberMetric Olmo | CyberMetric Qwen3 |
+|---|---|---|---|---|
+| A (77 / 124) | +4.3 (-5.2 to +13.9) | +0.9 (-5.2 to +7.4) | -7.0 (-11.8 to -2.4) | -1.3 (-4.8 to +1.9) |
+| B (163 / 124) | +17.2 (+12.1 to +22.5) | +7.2 (+2.7 to +11.7) | +3.8 (+0.3 to +7.8) | +2.4 (-0.8 to +6.2) |
+| C (192 / 123) | +9.7 (+5.4 to +14.2) | +5.0 (+1.6 to +8.9) | +4.1 (0.0 to +8.1) | +1.1 (-0.8 to +3.0) |
+| D (68 / 125) | -10.3 (-18.6 to -2.0) | +6.9 (+1.0 to +13.7) | -0.5 (-6.4 to +5.1) | +2.4 (-0.3 to +5.6) |
+
+Result files used: `mcqrot_olmo3_7b.json` and `mcqrot_qwen3_8b.json` (sha256 prefixes 6d082e6bae8c and
+e409d4b429fd, as recorded above).
+
+**Reading.**
+- *Olmo on CTI-MCQ: the gap follows the letter, as (b) predicts.* It is large for gold B and C (the two most frequent
+  gold letters in the subset), small for A and negative for D. On CyberMetric, where gold letters are uniform, Olmo
+  shows a letter-dependent pattern as well (A -7.0, B and C positive) that nets to about zero. So most of Olmo's
+  +8.6 points on CTI-MCQ is a letter bias that the skewed gold letters turn into a rotation-0 advantage. This
+  entry therefore withdraws the reading of Olmo's CTI-MCQ gap as a contamination signal. It does not show that
+  Olmo has no exposure to the benchmark.
+- *Qwen3 on CTI-MCQ: the gap is positive for every letter* (+0.9 to +7.2) and is not explained by (b) or (c). Still
+  unseparated: (a) exposure to the published order and (d) rotation breaking an order built into the options (for
+  example ranges listed in ascending order); (d) was not checked. A +5.3 point gap is an unexplained order
+  sensitivity, not evidence of contamination.
+- *Base choice (D3) is unchanged.* The paired comparison uses accuracy averaged over the four rotations, which
+  cancels a letter prior. *Layer 5 is not closed.*
+
+**Limits.** The split by gold letter was chosen after the headline result was known and is one of several possible
+splits; letters have 68 to 192 questions on CTI-MCQ; the intervals are not corrected for the number of
+comparisons; one run per model; Qwen3 (8.2B) is larger than Olmo (7B); the bootstrap resamples questions, not
+runs. Question text and options stay out of the repo (CTIBench is CC BY-NC-SA 4.0; CyberMetric states no licence).
