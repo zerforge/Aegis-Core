@@ -1404,10 +1404,10 @@ and letters only (no text), the benchmark files stay out of the repo.
 
 ## Phase 1, layer 5 signal, follow-up: option references and gold-letter split (2026-12-02)
 
-Purpose: separate the explanations (b) and (c) of the CTI-MCQ order-sensitivity signal above, using only the
+Purpose: separate the explanations (b), (c) and (d) of the CTI-MCQ order-sensitivity signal above, using only the
 saved result files from the rotation run (no new GPU run). The benchmark files are the owner's local copies;
-`scripts/check_option_refs.py` and `scripts/analyze_rotation.py --by-gold-letter` verify sha256 against the
-result files (the first stops on a mismatch). Single runs, same subsets, same bootstrap (questions, 4,000
+`scripts/check_option_refs.py`, `scripts/check_option_order.py` and `scripts/analyze_rotation.py --by-gold-letter`
+verify sha256 against the result files (the first two stop on a mismatch). Single runs, same subsets, same bootstrap (questions, 4,000
 resamples, seed 1).
 
 **(c) Options that refer to other options (`scripts/check_option_refs.py` 0.1.0).** Run by the owner on the local
@@ -1442,6 +1442,30 @@ computed. Original minus other rotations, in points (95% CI, bootstrap within ea
 Result files used: `mcqrot_olmo3_7b.json` and `mcqrot_qwen3_8b.json` (sha256 prefixes 6d082e6bae8c and
 e409d4b429fd, as recorded above).
 
+**(d) Options already in a natural order (`scripts/check_option_order.py` 0.1.0).** Rotation turns an
+ascending list of numbers or an alphabetical list into a scrambled one, which could lower rotated accuracy
+without any memorisation. Run by the owner on the local benchmark copies; the printed counts were pasted into the
+session; the output files `order_olmo3_7b.json` and `order_qwen3_8b.json` stay outside the repo and their sha256
+was not recorded. A question is flagged when the first number in each of its four options is strictly monotonic
+(rising or falling) or when its four option texts are in strictly ascending alphabetical order (case ignored). The
+rule does not look for descending alphabetical order, order by text length or any other arrangement, and the
+tool prints (in its output labels `without_refs` / `with_refs`, reused from the option-reference tool) the
+questions without and with a detected order.
+- Flagged: CTI-MCQ 293 of 2,500 (53 numeric, 278 alphabetical; a question can be in both), 55 of the 500 scored;
+  400 of 2,500 have numbers in all four options. CyberMetric 29 of 500 (1 numeric, 28 alphabetical), 29 of the
+  496 scored; 28 have numbers in all four options.
+- Against chance (approximate; assumes distinct values in random order: 2/24 = 8.3% monotonic, 1/24 = 4.2%
+  alphabetical): CTI-MCQ has 53 numeric-monotonic questions among 400 with numbers (about 33 expected) and 278
+  alphabetical among 2,500 (about 104 expected). So the published CTI-MCQ options are ordered more often than a
+  random shuffle would give; CyberMetric has 28 alphabetical among 500 (about 21 expected).
+- Original minus other rotations, in points (95% CI), on the questions without a detected order and, for
+  reference, on those with one:
+
+| | Olmo, all -> without order (n) | Olmo, with order | Qwen3, all -> without order (n) | Qwen3, with order |
+|---|---|---|---|---|
+| CTI-MCQ | +8.6 -> +8.4 (+5.2 to +11.7), n=445 | +10.3 (-1.2 to +21.8), n=55 | +5.3 -> +5.1 (+2.5 to +7.6), n=445 | +7.3 (-0.6 to +15.8), n=55 |
+| CyberMetric | +0.1 -> +0.5 (-1.9 to +2.9), n=467 | -6.9 (-18.4 to +2.3), n=29 | +1.1 -> +1.4 (-0.1 to +3.0), n=467 | -2.3 (-8.1 to +2.3), n=29 |
+
 **Reading.**
 - *Olmo on CTI-MCQ: the gap follows the letter, as (b) predicts.* It is large for gold B and C (the two most frequent
   gold letters in the subset), small for A and negative for D. On CyberMetric, where gold letters are uniform, Olmo
@@ -1449,14 +1473,17 @@ e409d4b429fd, as recorded above).
   +8.6 points on CTI-MCQ is a letter bias that the skewed gold letters turn into a rotation-0 advantage. This
   entry therefore withdraws the reading of Olmo's CTI-MCQ gap as a contamination signal. It does not show that
   Olmo has no exposure to the benchmark.
-- *Qwen3 on CTI-MCQ: the gap is positive for every letter* (+0.9 to +7.2) and is not explained by (b) or (c). Still
-  unseparated: (a) exposure to the published order and (d) rotation breaking an order built into the options (for
-  example ranges listed in ascending order); (d) was not checked. A +5.3 point gap is an unexplained order
-  sensitivity, not evidence of contamination.
+- *Qwen3 on CTI-MCQ: the gap is positive for every letter* (+0.9 to +7.2) and is explained by neither (b) nor
+  (c) at the scale those checks can see. (d) was checked next: 11% of the scored questions have a detected natural
+  order and the gap is almost unchanged without them (+5.1 against +5.3 points; Olmo +8.4 against +8.6), so (d)
+  as the rule detects it does not explain the gap. Orders the rule does not look for (descending, by length,
+  semantic) are not excluded. Still unseparated: (a) exposure to the published order, and these other
+  arrangements. A +5.3 point gap is an unexplained order sensitivity, not evidence of contamination.
 - *Base choice (D3) is unchanged.* The paired comparison uses accuracy averaged over the four rotations, which
   cancels a letter prior. *Layer 5 is not closed.*
 
 **Limits.** The split by gold letter was chosen after the headline result was known and is one of several possible
 splits; letters have 68 to 192 questions on CTI-MCQ; the intervals are not corrected for the number of
 comparisons; one run per model; Qwen3 (8.2B) is larger than Olmo (7B); the bootstrap resamples questions, not
-runs. Question text and options stay out of the repo (CTIBench is CC BY-NC-SA 4.0; CyberMetric states no licence).
+runs. The rules behind (c) and (d) are heuristics with unmeasured recall. Question text and options stay out of
+the repo (CTIBench is CC BY-NC-SA 4.0; CyberMetric states no licence).
