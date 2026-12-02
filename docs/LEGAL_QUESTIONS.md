@@ -89,15 +89,18 @@ If the reader has limited time, Q6 is the question that the Phase 1 gate waits f
 
 The repository files LICENSE, NOTICE, DATA.md, docs/DATA_INVENTORY.md, docs/BAKEOFF_REPORT.md,
 MODEL_CARD.md and this page; the dataset and model card pages named above (the reader should read
-the originals, not the project's summaries); and the owner's intended release plan (whether weights
-are published, under which licence, and for which audience), which is not yet decided.
+the originals, not the project's summaries); and the owner's release plan as stated on 2026-12-02 (a statement of
+intent, not a decision; DECISIONS.md, D10): the weights are not published (private); the long-term intent is
+open source, possibly on Hugging Face; if released, limited (gated) access is being considered because of the
+cyber-security focus (THREAT_MODEL S5); the licence of the weights is undecided.
 
 ## D. Open items on the project side
 
-1. The owner decides the weights licence (D10) and the release intent; the reader's answers depend on it.
+1. The owner decides the weights licence (D10) and the release; the reader's answers depend on it. The intent
+   stated on 2026-12-02 is recorded in section C and in D10; the decision itself is still open.
 2. The licence texts (Apache 2.0, MITRE and CWE terms, CC BY-NC-SA 4.0, Common Crawl Terms of Use) were not read in full by the assistant. The two model cards and the Ai2 Responsible Use Guidelines page were read on 2026-12-02 (section A2).
 3. G2 is not met until a qualified person has answered Q1 to Q12 (or the owner narrows the list) and
    the answers are recorded here.
-4. Documentation gap: THREAT_MODEL.md cites decisions D9 (code licence) and D10 (weights licence),
-   but docs/DECISIONS.md lists D1 to D6 only. The owner should record D9 and D10 there (or say
-   where they were decided) before the reader relies on them.
+4. D9 (code licence) and D10 (weights licence), cited by THREAT_MODEL.md, were recorded in docs/DECISIONS.md on
+   2026-12-02 from the owner's statement, both PROPOSED. The owner should write ACCEPTED with a date on D9 if it
+   stands, and decide D10, before the reader relies on them.
