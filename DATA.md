@@ -319,14 +319,26 @@ Aegis-Instruct v1 refusal section). Both are deterministic according to their do
 refusal file holds requests and refusal text with a redirect to defensive topics, not harmful
 content (per the script docstring and docs/EXPERIMENTS.md; the file content was not re-read here).
 The contrast answers are hand-written or computed; the script says to check their correctness
-before use, and whether that was done is not recorded (OWNER). No third-party text is identified in
+before use. The owner stated on 2026-12-02 that the template output was reviewed manually and is benign; the
+scope of that review (all items or the templates) was not stated. On 2026-12-02 the assistant read every
+hand-written item in `make_contrast_data.py` (23 capitals including held-out, 14 concept pairs, 8
+general-knowledge pairs) and found them correct against general knowledge only, with no external source
+consulted; one wording nuance: the zero-day answer says "unknown to the vendor or not yet patched", which is
+broader than the common definition. The assistant also ran the generator on `main` (VERIFIED, counts and checks
+by script): 482 training pairs and 53 held-out prompts; all 180 arithmetic answers are correct sums; the
+held-out prompts are identical to `evals/benign_heldout_v0.jsonl`; no held-out prompt and no prompt of
+`prompts_v0.jsonl`, `refusal_heldout_v0.jsonl` or `benign_heldout_v0.jsonl` is contained in a training prompt;
+the 7 tests of the generator pass. NOT checked: that the recorded training file (sha256 above) equals the
+generator output. No third-party text is identified in
 either generator (INFERRED from the docstrings; the owner confirms). The instruction pairs from
 MITRE and CWE inherit the terms of those sources.
 
 Evaluation prompt sets in `evals/`: `mcq_id_v0.jsonl` and `mcq_en_parallel_v0.jsonl` (60 items each,
 written by the assistant for this project, all marked `ok` by the owner), `gen_id_prompts_v0.jsonl`
 (20 prompts, written by the assistant), `refusal_heldout_v0.jsonl`, `benign_heldout_v0.jsonl` and
-`prompts_v0.jsonl` (authorship and review state of the last three were not re-checked here).
+`prompts_v0.jsonl` (the owner stated on 2026-12-02 that he wrote `prompts_v0.jsonl`, its review state is not
+recorded; `benign_heldout_v0.jsonl` is the output of `make_contrast_data.py`, VERIFIED 2026-12-02; the
+authorship and review state of `refusal_heldout_v0.jsonl` were not re-checked here).
 External benchmarks (CTIBench CTI-MCQ, CC BY-NC-SA 4.0; CyberMetric-500, no licence stated) are used
 for internal evaluation only, are not stored in this repository and need the legal reading (G2).
 See docs/DATA_INVENTORY.md for the full list and the open gaps.
