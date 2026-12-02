@@ -56,15 +56,16 @@ def _subset(bench, keep):
     return {"rotations": bench["rotations"], "items": [i for i in bench["items"] if keep(i["k"])]}
 
 
-def analyze(items, bench_result, name, n_boot=4000, seed=1):
-    """items: soal dari loader; bench_result: benchmarks[name] dari hasil eval_hf_mcq (dengan preds)."""
+def analyze(items, bench_result, name, n_boot=4000, seed=1, flagger=None, categories=None):
+    """items: soal dari loader; bench_result: benchmarks[name] dari hasil eval_hf_mcq (dengan preds).
+    flagger(items) -> {kunci16: himpunan kategori} (bawaan flag_items); categories: kunci untuk hitungan kategori."""
     keys = {em._key(it)[:16] for it in items}
     if len(keys) != len(items):
         raise ValueError(f"{name}: dua pertanyaan identik di berkas soal (kunci bertabrakan)")
-    flagged = flag_items(items)
+    flagged = (flagger or flag_items)(items)
     out = {"n_items_in_file": len(items), "flagged_items": len(flagged),
            "flagged_fraction": round(len(flagged) / len(items), 4),
-           "categories": {c: sum(c in v for v in flagged.values()) for c in PATTERNS}}
+           "categories": {c: sum(c in v for v in flagged.values()) for c in (categories or PATTERNS)}}
     if bench_result is None:
         return out
     scored = [i["k"] for i in bench_result.get("items", [])]
