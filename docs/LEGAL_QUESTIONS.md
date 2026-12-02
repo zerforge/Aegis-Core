@@ -1,6 +1,6 @@
 # Licence facts and questions for a qualified reader (G2) - DRAFT
 
-Status: DRAFT prepared on 2026-11-29 for the owner to hand to a qualified legal reader. It states
+Status: DRAFT prepared on 2026-11-29 (section A2 and section B2 added on 2026-12-02) for the owner to hand to a qualified legal reader. It states
 what the project records about each licence and what it needs answered. It is NOT legal advice and
 draws no legal conclusion. Facts are REPORTED (as written in the project documents or read from
 model and dataset cards by the assistant on 2026-11-28; the licence texts themselves were not read
@@ -26,6 +26,34 @@ Known facts about the data (REPORTED, DATA.md): both web corpora may contain cop
 personal information and bias; the dataset licence "does not clear the rights of every underlying
 page"; FineWeb-2 does not anonymize phone numbers; memorization of training data was not tested.
 
+## A2. Facts read from the original pages on 2026-12-02 (REPORTED, not legal advice)
+
+Read by the assistant through its fetch tool, which returns extracted text; the quotes below are as that tool
+returned them. The reader should read the live pages, which can change. The Apache 2.0 licence text itself was not read.
+
+- Qwen3-8B-Base (huggingface.co/Qwen/Qwen3-8B-Base): the licence field is "apache-2.0". The card contains no
+  sentence on terms of use, usage restrictions or intended use. The file list of the `main` branch has no LICENSE
+  or NOTICE file.
+- Olmo-3-1025-7B (huggingface.co/allenai/Olmo-3-1025-7B): the licence field is "apache-2.0". The card says "The code
+  and model are released under Apache 2.0.", "This model is licensed under Apache 2.0." and "It is intended for
+  research and educational use in accordance with Ai2's Responsible Use Guidelines." It also says models like this
+  "can easily be prompted by users to generate harmful and sensitive content", and that the models are trained on
+  the Dolma 3 dataset. The file list of the `main` branch has no LICENSE or NOTICE file.
+- Ai2 Responsible Use Guidelines (allenai.org/responsible-use, the page the Olmo card links): "you" is defined as
+  "any user of the Ai2 Tools" (Ai2's models, datasets, APIs and applications). The page says "Except for Research Use,
+  the Ai2 Tools may not be used for any of the disallowed use cases below." The disallowed categories, described as
+  "illustrative and not exhaustive", include violence and threats, antisocial and antidemocratic uses, deceit,
+  attacks on security or privacy (examples named: creating malicious code or malware, spearphishing, model attacks to
+  extract personal information), unsafe unsupervised uses and decision-making. It also says "These Guidelines do not
+  restrict the use of the Ai2 Tools for the sole purpose of scientific research and development", that Ai2 "reserves
+  the right to terminate access for harms that are not listed at our sole discretion", and that Ai2 may "update or
+  modify these Guidelines at any time". The page does not say whether the Guidelines are binding terms of the
+  licence, and does not address commercial use, redistribution or fine-tuned derivatives.
+
+Why this matters to the questions: the guidelines have a security category, and this project builds cyber-security
+and red-team support (D2) on a base whose card points to them (Q6, Q10). No such reference was found on the
+Qwen3-8B-Base card. Neither repository ships a licence file, only the metadata field (Q6, Q11).
+
 ## B. Questions
 
 Each question names the decision it blocks.
@@ -45,6 +73,18 @@ Each question names the decision it blocks.
 | Q11 | What should `NOTICE` and the model card state about training data (attribution lines, the "may contain copyrighted text" caveat, a take-down contact)? | release |
 | Q12 | The project avoids the words "compliant", "certified" and "production ready" (G6). Is the planned wording "mapped to <framework> with evidence" acceptable? | public claims |
 
+## B2. Which questions block what (assistant's proposal; the owner decides the order)
+
+| Gate or phase | Questions | Note |
+|---|---|---|
+| Phase 1 gate element "licence of the chosen base read" (BAKEOFF_REPORT, Gate status) | Q6 | Q6 gains two parts from section A2: (i) do the Ai2 Responsible Use Guidelines bind a fine-tuned derivative or its users, and does a cyber-security red-team model fall under the "attacks on security or privacy" category; (ii) neither repository has a licence file, which text and notice must accompany a derivative |
+| Internal evaluation and any published scores | Q4, Q5 | needed before aggregate scores appear in a public report or model card |
+| Scope of the project itself (D2), Phases 5 to 8 | Q10 | read together with Q6(i) |
+| Phase 2 (data and licences) | Q2, Q8 | |
+| Release (Phase 8) | Q1, Q3, Q7, Q9, Q11, Q12 | depend on the weights licence and release plan (D10), which are undecided |
+
+If the reader has limited time, Q6 is the question that the Phase 1 gate waits for.
+
 ## C. What to hand over
 
 The repository files LICENSE, NOTICE, DATA.md, docs/DATA_INVENTORY.md, docs/BAKEOFF_REPORT.md,
@@ -55,7 +95,7 @@ are published, under which licence, and for which audience), which is not yet de
 ## D. Open items on the project side
 
 1. The owner decides the weights licence (D10) and the release intent; the reader's answers depend on it.
-2. The licence texts and the Olmo card note were not read in full by the assistant.
+2. The licence texts (Apache 2.0, MITRE and CWE terms, CC BY-NC-SA 4.0, Common Crawl Terms of Use) were not read in full by the assistant. The two model cards and the Ai2 Responsible Use Guidelines page were read on 2026-12-02 (section A2).
 3. G2 is not met until a qualified person has answered Q1 to Q12 (or the owner narrows the list) and
    the answers are recorded here.
 4. Documentation gap: THREAT_MODEL.md cites decisions D9 (code licence) and D10 (weights licence),
