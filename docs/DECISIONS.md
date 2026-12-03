@@ -66,12 +66,12 @@ LoRA/SFT first; continued pretraining only if a measured gap justifies it.
 Stages 0-3; no stage without written human approval. Policy gate lives in
 code outside the model; model output returns to the model as data (R9, S6).
 
-## D9 Code licence - PROPOSED (recorded from the owner's statement of 2026-12-02)
+## D9 Code licence - ACCEPTED (2026-12-03)
 The project code is under the Apache License 2.0 (`LICENSE`; `NOTICE` holds only the project copyright
-line). The owner stated this in session on 2026-12-02. THREAT_MODEL.md already cited D9 as REPORTED, but
-the date and place of the original decision were not recorded, and the owner has not yet written ACCEPTED
-with a date. This entry does not cover the licence of the weights (D10), the licences of the training data
-(LEGAL_QUESTIONS Q2) or any legal reading (G2).
+line). The owner stated this in session on 2026-12-02 and wrote "D9 ACCEPTED (2026-12-03)" in session on
+2026-12-03. THREAT_MODEL.md cited D9 as REPORTED before this; the date and place of any earlier decision
+were not recorded. This entry does not cover the licence of the weights (D10), the licences of the
+training data (LEGAL_QUESTIONS Q2) or any legal reading (G2).
 
 ## D10 Weights licence and release - PROPOSED, no decision yet (owner's statement of 2026-12-02)
 Facts: no weights are published; they are private (MODEL_CARD, "License"). The licence of the weights is

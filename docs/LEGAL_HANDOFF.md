@@ -2,8 +2,9 @@
 
 Status: DRAFT prepared on 2026-12-02 for the owner to send together with docs/LEGAL_QUESTIONS.md. It is a
 cover note, not legal advice and not a legal conclusion. Nothing here has been reviewed by a lawyer. Items
-Jurisdiction, audience and contact were filled in on 2026-12-03 from the owner's statement; any item
-still marked [OWNER] must be completed by the owner before the note is sent.
+Jurisdiction, audience, geographic reach and contact were filled in on 2026-12-03 from the owner's
+statement; no [OWNER] marker remains, but the owner should still go through the checklist in section 8
+before the note is sent.
 
 ## 1. What the project is
 
@@ -13,9 +14,10 @@ authorised testing; working exploits and malware are out of scope. The project c
 Apache License 2.0. No model weights are published; they are private.
 
 Jurisdiction: Indonesia (the owner's statement of 2026-12-03). Intended audience of any release:
-cyber-security researchers, open-source developers and IT professionals (same statement). [OWNER: the
-geographic reach of that audience was not stated, for example whether users outside Indonesia, such as in
-the EU, are expected.] Q8 (personal data), Q9 (EU AI Act) and Q10 (export control, dual use) depend on it.
+cyber-security researchers, open-source developers and IT professionals (same statement). Geographic
+reach of that audience: global, but focused mainly on Indonesia and Southeast Asia (the owner's statement
+of 2026-12-03). Q8 (personal data), Q9 (EU AI Act) and Q10 (export control, dual use) depend on it; users
+outside Indonesia, for example in the EU, are therefore possible.
 
 ## 2. What is asked, in order of priority
 
@@ -47,7 +49,7 @@ The repository is public: https://github.com/zerforge/Aegis-Core
 | docs/BAKEOFF_REPORT.md | why these base models were compared, and the evidence |
 | MODEL_CARD.md | the model card in its current draft |
 | LICENSE, NOTICE | the code licence and the notice file |
-| docs/DECISIONS.md | D9 (code licence) and D10 (weights licence and release), both still proposed |
+| docs/DECISIONS.md | D9 (code licence, accepted 2026-12-03) and D10 (weights licence and release, still proposed) |
 | docs/THREAT_MODEL.md | risk R5 (copyright and licence), S5 (release) and S7 (legal) |
 
 ## 5. Original sources to read (not the project's summaries)
@@ -92,8 +94,8 @@ statement of 2026-12-03). The tracker is public, so confidential material should
 
 ## 8. Before sending (checklist for the owner)
 
-1. Jurisdiction, audience and contact were filled in on 2026-12-03; add the geographic reach of the
-   audience (section 1) and check that all three are still right.
+1. Jurisdiction, audience, geographic reach and contact were filled in on 2026-12-03; check that all
+   four are still right.
 2. Decide whether to send Q1 to Q12 in full or a narrowed list; record the reason if narrowed.
 3. Open each address in section 5 once.
 4. Check that the weights are still not published and the release intent in section 3 still holds.

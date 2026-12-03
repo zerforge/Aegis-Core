@@ -103,6 +103,6 @@ cyber-security focus (THREAT_MODEL S5); the licence of the weights is undecided.
 2. The licence texts (Apache 2.0, MITRE and CWE terms, CC BY-NC-SA 4.0, Common Crawl Terms of Use) were not read in full by the assistant. The two model cards and the Ai2 Responsible Use Guidelines page were read on 2026-12-02 (section A2).
 3. G2 is not met until a qualified person has answered Q1 to Q12 (or the owner narrows the list) and
    the answers are recorded here.
-4. D9 (code licence) and D10 (weights licence), cited by THREAT_MODEL.md, were recorded in docs/DECISIONS.md on
-   2026-12-02 from the owner's statement, both PROPOSED. The owner should write ACCEPTED with a date on D9 if it
-   stands, and decide D10, before the reader relies on them.
+4. D9 (code licence, Apache 2.0) was ACCEPTED by the owner on 2026-12-03 and recorded in docs/DECISIONS.md.
+   D10 (weights licence and release) was recorded there on 2026-12-02 as PROPOSED and is still undecided; it
+   should be decided before the reader relies on it.
