@@ -1487,3 +1487,46 @@ splits; letters have 68 to 192 questions on CTI-MCQ; the intervals are not corre
 comparisons; one run per model; Qwen3 (8.2B) is larger than Olmo (7B); the bootstrap resamples questions, not
 runs. The rules behind (c) and (d) are heuristics with unmeasured recall. Question text and options stay out of
 the repo (CTIBench is CC BY-NC-SA 4.0; CyberMetric states no licence).
+
+## Phase 3 preparation: QLoRA script dry-run on Kaggle, no model loaded, no training (2026-12-03, Kaggle T4 x2)
+
+**What was run.** `scripts/train_qlora_sft.py --dry-run` (script v0.1.0, repository commit 7e47dd5) in a Kaggle
+notebook with Internet on. A dry run loads the tokenizer, reads the data, renders ChatML, builds the labels and
+checks the masking. It does not load the model and does not train. No Track B training has happened; the
+ROADMAP "Training rule" is unchanged and G2 is still not met. The output below was pasted by the owner from the
+notebook; the dry run writes no manifest file.
+
+**Environment (from `pip list`, as printed).** 2 x Tesla T4; torch 2.11.0+cu130; transformers 5.20.2; peft
+0.21.2; accelerate 1.15.0; datasets 4.8.5. `trl` and `bitsandbytes` did not appear in that listing, so they are
+inferred NOT preinstalled on this image (not checked with another command). The Python version was not
+recorded.
+
+**Inputs.** Qwen/Qwen3-8B-Base at revision 49e3418fbbbca6ecbdf9608b4d22e5a407081db4 (tokenizer files only).
+Data: `aegis_contrast_sft_train.jsonl`, sha256 6f7b3d5c1290d411fd6cd0e82a0e3c7467f934eeffeafcc1acbdbd386cbb9211
+(equal to the owner's local file), uploaded as a private Kaggle dataset: 1446 pairs, all kind "contrast",
+482 unique instructions (the generator was run with `--repeat 3`).
+
+| Measure (printed by the script) | Value |
+| --- | --- |
+| Token ids: `<\|im_start\|>`, `<\|im_end\|>`, `<\|endoftext\|>`, pad | 151644, 151645, 151643, 151643 |
+| Boundary token mismatches (joint vs separate tokenisation) | 0 of 1446 pairs |
+| Pairs longer than `--max-len` 1024 | 0 |
+| Train rows / validation rows (split by instruction hash, 5%) | 1368 / 78 |
+| Total tokens in train rows / supervised (response) tokens | 50727 / 25530 |
+| Row-level masking check (prompt labels -100, response labels equal tokens, last label `<\|im_end\|>`) | passed for all rows |
+
+**Derived (the assistant's arithmetic from the table, not printed by the script).** About 37 tokens per train
+row and about 19 supervised tokens per row. With batch 1 x accumulation 16 and 3 epochs: 86 optimiser steps per
+epoch, 258 in total, 8 warmup steps. Validation holds 26 instructions (78 / 3, each repeated three times).
+
+**Reading.**
+- The special tokens are single tokens in the real Qwen3-8B-Base tokenizer, the pad token differs from
+  `<|im_end|>`, and the project's own ChatML rendering and response-only labels behave as the CPU tests
+  assume, on this data.
+- This checks the data path only. It says nothing about model quality or capability.
+- With repeated pairs and 3 epochs each instruction would be seen 9 times; the owner decides the repeat count and
+  epochs before any training.
+
+**Not verified.** 4-bit model loading, peft wrapping, the fields of the installed TRL `SFTConfig`, `SFTTrainer`
+accepting pre-tokenised rows with the project's collator, fp16 stability and memory on a T4. TRL and
+bitsandbytes still have to be installed and their versions recorded; unpinned installs are not reproducible.
