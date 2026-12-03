@@ -87,6 +87,8 @@ If the reader has limited time, Q6 is the question that the Phase 1 gate waits f
 
 ## C. What to hand over
 
+A cover note for the reader is docs/LEGAL_HANDOFF.md.
+
 The repository files LICENSE, NOTICE, DATA.md, docs/DATA_INVENTORY.md, docs/BAKEOFF_REPORT.md,
 MODEL_CARD.md and this page; the dataset and model card pages named above (the reader should read
 the originals, not the project's summaries); and the owner's release plan as stated on 2026-12-02 (a statement of
