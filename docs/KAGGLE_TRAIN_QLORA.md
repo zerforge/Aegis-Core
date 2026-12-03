@@ -13,7 +13,7 @@ statement by the owner and not an automatic check. Until then only `--dry-run` i
 | Real Qwen3-8B-Base tokenizer: that `<\|im_start\|>`, `<\|im_end\|>`, `<\|endoftext\|>` are single tokens, pad token, boundary effects | NOT verified. The script checks and fails at run time (`--dry-run` does it without a GPU). The tokenizer_config.json page could not be fetched when this was written |
 | 4-bit loading, peft wrapping, SFTConfig field names, SFTTrainer accepting pre-tokenized data with a custom collator, fp16 stability, memory on a T4 | NOT verified (no GPU in the author's environment). The script checks several of these at run time and stops with a message |
 | Hyperparameters | PROPOSALS (r=16, alpha=32, dropout 0.05, lr 2e-4, 3 epochs, batch 1 x accumulation 16, max length 1024, cosine, 3% warmup, paged 8-bit AdamW). No earlier written instruction from the owner was found |
-| Library versions on the Kaggle image | NOT verified; the run records them in `train_manifest.json`. Pin them in the repository after the first successful run |
+| Library versions on the Kaggle image | Seen on 2026-12-03 (EXPERIMENTS.md): torch 2.11.0+cu130, transformers 5.20.2, peft 0.21.2, accelerate 1.15.0, datasets 4.8.5; `trl` and `bitsandbytes` were not in the listing (inferred not preinstalled). Their versions are NOT known until installed; the run records them in `train_manifest.json`. Pin them in the repository after the first successful run |
 
 ## DataCollatorForCompletionOnlyLM
 
@@ -56,8 +56,10 @@ pairs (`--repeat`) never straddle the split.
 ```
 
 ```python
-# 2. Only if one of the libraries above is missing; versions are then NOT pinned, record what was installed
-!pip -q install -U trl peft bitsandbytes accelerate
+# 2. Only for libraries missing from the listing above (on 2026-12-03: trl and bitsandbytes). No -U, so the
+#    preinstalled torch, transformers and peft are left as they are. Versions are NOT pinned: print them again.
+!pip -q install trl bitsandbytes
+!pip list 2>/dev/null | grep -i -E "^(torch|transformers|trl|peft|bitsandbytes|accelerate|datasets) "
 ```
 
 ```python
