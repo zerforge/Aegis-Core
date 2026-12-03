@@ -1,0 +1,497 @@
+"""SFT QLoRA untuk Qwen3-8B-Base di Kaggle (v0.1.0, prototipe; GPU BELUM DIUJI).
+
+STATUS: Track B. ROADMAP "Training rule": tidak ada training Track B sebelum gerbang Fase 1
+terpenuhi. Skrip ini menolak melatih tanpa --confirm-phase1-gate-cleared (pernyataan pemilik,
+bukan pemeriksaan otomatis). Tanpa flag itu hanya --dry-run yang jalan (tokenizer + data +
+masking, tanpa memuat model, tanpa GPU).
+
+Metode:
+- Basis 4-bit NF4 (bitsandbytes), compute fp16 (T4 tidak punya bf16), adapter LoRA (peft).
+- SFTTrainer dari trl. Loss hanya pada respons: label prompt = -100. DataCollatorForCompletionOnlyLM
+  tidak dipakai karena tidak ada di dokumentasi TRL v0.25.0 (HF forum: dihapus akhir 2025; versi
+  persisnya TIDAK diverifikasi). Gantinya: tokenisasi dan label dibuat di sini (ResponseOnlyCollator,
+  diuji di CPU) dan diperiksa lagi pada batch nyata sebelum training.
+- Format ChatML ditulis sendiri (bukan chat template tokenizer, supaya tidak bergantung pada
+  template yang belum diverifikasi):
+      <|im_start|>user\\n{instruksi}<|im_end|>\\n<|im_start|>assistant\\n{respons}<|im_end|>
+  Loss mencakup respons dan <|im_end|> penutup. Inferensi HARUS berhenti di <|im_end|>.
+- Data masukan: JSONL {"prompt","response"} format Track A ("### User:\\n..\\n### Assistant:\\n").
+  Instruksi dipulihkan dari tag Track A lalu dirender ulang sebagai ChatML.
+- Validasi dipisah per HASH INSTRUKSI (pasangan berinstruksi sama, mis. hasil --repeat, tidak
+  pernah terbelah antara latih dan validasi).
+- Tanpa trust_remote_code. Tidak ada pip install di skrip ini. Versi pustaka dicatat di manifest.
+- Hiperparameter default adalah USULAN, belum ada instruksi tertulis pemilik yang ditemukan.
+
+Keluaran: adapter LoRA + tokenizer + train_manifest.json di --output-dir (tidak digabung ke basis).
+"""
+import argparse
+import dataclasses
+import hashlib
+import json
+import math
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from format_cyber_sft import ASSISTANT_TAG, USER_TAG  # noqa: E402
+
+__version__ = "0.1.0"
+
+DEFAULT_MODEL = "Qwen/Qwen3-8B-Base"
+DEFAULT_REVISION = "49e3418fbbbca6ecbdf9608b4d22e5a407081db4"  # pin dari docs/EXPERIMENTS.md
+IM_START = "<|im_start|>"
+IM_END = "<|im_end|>"
+ENDOFTEXT = "<|endoftext|>"
+IGNORE = -100
+LORA_TARGETS = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
+EXIT_REFUSED = 2
+EXIT_DATA = 3
+
+
+# ---------------------------------------------------------------- data (CPU, tanpa pustaka berat)
+def recover_instruction(prompt):
+    """Kebalikan format_cyber_sft.render_prompt. Gagal keras bila bentuknya tidak persis."""
+    if not isinstance(prompt, str):
+        raise ValueError("prompt bukan str")
+    suffix = "\n" + ASSISTANT_TAG
+    if not (prompt.startswith(USER_TAG) and prompt.endswith(suffix)):
+        raise ValueError("prompt tidak berbentuk render_prompt() Track A")
+    ins = prompt[len(USER_TAG):len(prompt) - len(suffix)]
+    if not ins.strip():
+        raise ValueError("instruksi kosong")
+    return ins
+
+
+def render_chatml_prompt(instruction, system=None):
+    parts = []
+    if system:
+        parts.append(f"{IM_START}system\n{system}{IM_END}\n")
+    parts.append(f"{IM_START}user\n{instruction}{IM_END}\n{IM_START}assistant\n")
+    return "".join(parts)
+
+
+def render_chatml_completion(response):
+    return f"{response}{IM_END}"
+
+
+def load_pairs(paths):
+    """Baca JSONL pasangan Track A. Setiap baris divalidasi; kesalahan menyebut berkas:baris."""
+    pairs = []
+    for p in paths:
+        n_before = len(pairs)
+        for ln, line in enumerate(Path(p).read_text(encoding="utf-8").splitlines(), 1):
+            if not line.strip():
+                continue
+            try:
+                obj = json.loads(line)
+                if not isinstance(obj, dict):
+                    raise ValueError("baris bukan objek JSON")
+                resp = obj.get("response")
+                if not isinstance(resp, str) or not resp.strip():
+                    raise ValueError("response kosong atau bukan str")
+                ins = recover_instruction(obj.get("prompt"))
+            except ValueError as e:
+                raise ValueError(f"{p}:{ln}: {e}") from e
+            pairs.append({"instruction": ins, "response": resp, "kind": str(obj.get("kind", "")),
+                          "source": str(p)})
+        if len(pairs) == n_before:
+            raise ValueError(f"tidak ada pasangan di {p}")
+    return pairs
+
+
+def split_by_instruction(pairs, val_frac, seed):
+    """Deterministik per hash instruksi: duplikat instruksi selalu satu sisi (tanpa kebocoran)."""
+    if not 0.0 <= val_frac < 1.0:
+        raise ValueError("val_frac harus di [0, 1)")
+    train, val = [], []
+    for pr in pairs:
+        h = hashlib.sha256(f"{seed}:{pr['instruction']}".encode("utf-8")).hexdigest()
+        u = int(h[:8], 16) / 2 ** 32
+        (val if u < val_frac else train).append(pr)
+    return train, val
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+# ---------------------------------------------------------------- tokenizer dan masking
+def _ids(tokenizer, text):
+    return list(tokenizer(text, add_special_tokens=False)["input_ids"])
+
+
+def check_special_tokens(tokenizer):
+    """<|im_start|>, <|im_end|>, <|endoftext|> harus token tunggal yang ada di vocab; pad != im_end."""
+    out = {}
+    unk = getattr(tokenizer, "unk_token_id", None)
+    for name, tok in (("im_start", IM_START), ("im_end", IM_END), ("endoftext", ENDOFTEXT)):
+        tid = tokenizer.convert_tokens_to_ids(tok)
+        if tid is None or (unk is not None and tid == unk):
+            raise ValueError(f"{tok} tidak ada di vocab tokenizer")
+        enc = _ids(tokenizer, tok)
+        if enc != [tid]:
+            raise ValueError(f"{tok} tidak dikodekan sebagai satu token: {enc} (id vocab {tid})")
+        out[name] = tid
+    pad = getattr(tokenizer, "pad_token_id", None)
+    if pad is None:
+        pad = out["endoftext"]
+    if pad == out["im_end"]:
+        raise ValueError("pad_token sama dengan <|im_end|>; pilih pad lain (mis. <|endoftext|>)")
+    out["pad"] = pad
+    return out
+
+
+def encode_pair(tokenizer, pair, ids, max_len, system=None):
+    """-> {'input_ids','labels'}; None bila lebih panjang dari max_len (tidak pernah dipotong)."""
+    p_ids = _ids(tokenizer, render_chatml_prompt(pair["instruction"], system))
+    c_ids = _ids(tokenizer, render_chatml_completion(pair["response"]))
+    if not c_ids or c_ids[-1] != ids["im_end"]:
+        raise ValueError("respons tidak berakhir dengan <|im_end|> setelah tokenisasi")
+    if len(p_ids) + len(c_ids) > max_len:
+        return None
+    return {"input_ids": p_ids + c_ids, "labels": [IGNORE] * len(p_ids) + c_ids}
+
+
+def build_rows(tokenizer, pairs, ids, max_len, system=None, drop_too_long=False):
+    rows, dropped = [], 0
+    for pr in pairs:
+        r = encode_pair(tokenizer, pr, ids, max_len, system)
+        if r is None:
+            dropped += 1
+            continue
+        rows.append(r)
+    if dropped and not drop_too_long:
+        raise ValueError(f"{dropped} pasangan melebihi --max-len {max_len}; naikkan --max-len "
+                         "atau pakai --drop-too-long (dicatat di manifest)")
+    if not rows:
+        raise ValueError("tidak ada baris tersisa setelah tokenisasi")
+    return rows, dropped
+
+
+def check_rows_masking(rows, ids):
+    """Setiap baris: label prompt semuanya -100, label respons == input_ids, akhir == <|im_end|>."""
+    for i, r in enumerate(rows):
+        x, y = r["input_ids"], r["labels"]
+        if len(x) != len(y):
+            raise ValueError(f"baris {i}: panjang input_ids != labels")
+        sup = [j for j, v in enumerate(y) if v != IGNORE]
+        if not sup:
+            raise ValueError(f"baris {i}: tidak ada token yang disupervisi")
+        first = sup[0]
+        if sup != list(range(first, len(y))):
+            raise ValueError(f"baris {i}: token tersupervisi tidak berupa ekor yang kontigu")
+        if any(y[j] != x[j] for j in sup):
+            raise ValueError(f"baris {i}: label respons tidak sama dengan input_ids")
+        if y[-1] != ids["im_end"]:
+            raise ValueError(f"baris {i}: label terakhir bukan <|im_end|>")
+        if first == 0:
+            raise ValueError(f"baris {i}: prompt ikut disupervisi")
+    return True
+
+
+def boundary_mismatches(tokenizer, pairs, system=None):
+    """Berapa pasangan yang tokenisasi gabungan != tokenisasi prompt + tokenisasi respons.
+    Hanya dilaporkan (label memakai tokenisasi terpisah, sama dengan prepare_sft.py)."""
+    n = 0
+    for pr in pairs:
+        p = render_chatml_prompt(pr["instruction"], system)
+        c = render_chatml_completion(pr["response"])
+        if _ids(tokenizer, p + c) != _ids(tokenizer, p) + _ids(tokenizer, c):
+            n += 1
+    return n
+
+
+def pad_batch(features, pad_id):
+    """Pad kanan. Label -100 pada padding; attention_mask 0 pada padding. Tanpa torch."""
+    if not features:
+        raise ValueError("batch kosong")
+    width = max(len(f["input_ids"]) for f in features)
+    ids, lab, att = [], [], []
+    for f in features:
+        n = len(f["input_ids"])
+        if len(f["labels"]) != n:
+            raise ValueError("panjang input_ids != labels")
+        pad = width - n
+        ids.append(list(f["input_ids"]) + [pad_id] * pad)
+        lab.append(list(f["labels"]) + [IGNORE] * pad)
+        att.append([1] * n + [0] * pad)
+    return {"input_ids": ids, "labels": lab, "attention_mask": att}
+
+
+class ResponseOnlyCollator:
+    """Collator milik proyek: loss hanya pada token respons (label sudah dibuat di encode_pair)."""
+
+    def __init__(self, pad_id):
+        self.pad_id = pad_id
+
+    def collate(self, features):
+        return pad_batch([{"input_ids": f["input_ids"], "labels": f["labels"]} for f in features],
+                         self.pad_id)
+
+    def __call__(self, features):
+        import torch
+        return {k: torch.tensor(v, dtype=torch.long) for k, v in self.collate(features).items()}
+
+
+def check_batch_masking(input_ids, labels, attention_mask, ids):
+    """Pemeriksaan pada batch NYATA dari dataloader (list bersarang). Gagal keras bila salah."""
+    for i, (x, y, a) in enumerate(zip(input_ids, labels, attention_mask)):
+        n = sum(a)
+        if any(v != IGNORE for v in y[n:]):
+            raise ValueError(f"batch[{i}]: padding ikut disupervisi")
+        real = list(zip(x[:n], y[:n]))
+        sup = [j for j, (_, v) in enumerate(real) if v != IGNORE]
+        if not sup:
+            raise ValueError(f"batch[{i}]: tidak ada token tersupervisi")
+        if real[0][0] != ids["im_start"] or real[0][1] != IGNORE:
+            raise ValueError(f"batch[{i}]: token pertama bukan <|im_start|> yang di-mask")
+        if any(v != xi for xi, v in (real[j] for j in sup)):
+            raise ValueError(f"batch[{i}]: label respons tidak konsisten")
+        if y[n - 1] != ids["im_end"]:
+            raise ValueError(f"batch[{i}]: label terakhir bukan <|im_end|>")
+    return True
+
+
+def select_config_kwargs(field_names, required, optional):
+    """Saring kwargs ke field yang benar-benar ada di SFTConfig versi terpasang.
+    required yang tidak ada -> error; optional yang tidak ada -> dibuang dan dikembalikan."""
+    missing = [k for k in required if k not in field_names]
+    if missing:
+        raise ValueError(f"SFTConfig versi ini tidak punya field wajib: {missing}")
+    kw = dict(required)
+    dropped = []
+    for k, v in optional.items():
+        if k in field_names:
+            kw[k] = v
+        else:
+            dropped.append(k)
+    return kw, dropped
+
+
+# ---------------------------------------------------------------- training (GPU; tidak diuji di CPU)
+def _git_head():
+    try:
+        return subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True,
+                              cwd=Path(__file__).resolve().parent, timeout=10).stdout.strip() or None
+    except Exception:
+        return None
+
+
+def library_versions():
+    out = {"python": sys.version.split()[0]}
+    for name in ("torch", "transformers", "trl", "peft", "bitsandbytes", "accelerate", "datasets"):
+        try:
+            mod = __import__(name)
+            out[name] = getattr(mod, "__version__", "?")
+        except Exception as e:  # noqa: BLE001 - dicatat apa adanya
+            out[name] = f"TIDAK TERPASANG ({type(e).__name__})"
+    return out
+
+
+def load_tokenizer(model, revision):
+    from transformers import AutoTokenizer
+    tok = AutoTokenizer.from_pretrained(model, revision=revision, trust_remote_code=False)
+    if tok.pad_token is None:
+        tok.pad_token = ENDOFTEXT
+    tok.eos_token = IM_END  # generasi berhenti di akhir giliran asisten
+    return tok
+
+
+def run_training(args, tokenizer, ids, train_rows, val_rows, manifest):
+    import torch
+    import transformers
+    from datasets import Dataset
+    from peft import LoraConfig, get_peft_model
+    from transformers import AutoModelForCausalLM, BitsAndBytesConfig, set_seed
+    from trl import SFTConfig, SFTTrainer
+
+    if not torch.cuda.is_available():
+        raise SystemExit("CUDA tidak tersedia (Kaggle: Accelerator GPU T4).")
+    if not hasattr(transformers, "Qwen3ForCausalLM"):
+        raise SystemExit("transformers terpasang tidak punya Qwen3ForCausalLM; perbarui.")
+    set_seed(args.seed)
+
+    bnb = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4",
+                             bnb_4bit_use_double_quant=True, bnb_4bit_compute_dtype=torch.float16)
+    dtype_kw = ({"dtype": torch.float16} if int(transformers.__version__.split(".")[0]) >= 5
+                else {"torch_dtype": torch.float16})
+    model = AutoModelForCausalLM.from_pretrained(
+        args.model, revision=args.revision, quantization_config=bnb, device_map={"": 0},
+        attn_implementation="sdpa", trust_remote_code=False, **dtype_kw)
+    model.config.use_cache = False
+    model.enable_input_require_grads()
+
+    lora = LoraConfig(r=args.lora_r, lora_alpha=args.lora_alpha, lora_dropout=args.lora_dropout,
+                      bias="none", task_type="CAUSAL_LM", target_modules=list(LORA_TARGETS))
+    model = get_peft_model(model, lora)
+    trainable = [(n, p) for n, p in model.named_parameters() if p.requires_grad]
+    if not trainable:
+        raise SystemExit("tidak ada parameter terlatih; target_modules tidak cocok.")
+    bad = [n for n, p in trainable if p.dtype != torch.float32]
+    if bad:
+        raise SystemExit(f"parameter LoRA bukan fp32 ({len(bad)}, mis. {bad[0]}); fp16 AMP akan gagal.")
+    n_train = sum(p.numel() for _, p in trainable)
+    n_all = sum(p.numel() for p in model.parameters())
+    manifest["trainable_params"] = n_train
+    manifest["total_params_counted"] = n_all
+    print(f"parameter terlatih: {n_train:,} dari {n_all:,} (hitungan; inti 4-bit dihitung terkemas)")
+
+    steps_per_epoch = math.ceil(len(train_rows) / (args.batch_size * args.grad_accum))
+    total_steps = steps_per_epoch * args.epochs
+    warmup_steps = max(1, round(args.warmup_frac * total_steps))
+    manifest.update(steps_per_epoch=steps_per_epoch, total_steps=total_steps, warmup_steps=warmup_steps)
+
+    required = {"output_dir": str(args.output_dir)}
+    optional = {
+        "per_device_train_batch_size": args.batch_size,
+        "per_device_eval_batch_size": args.batch_size,
+        "gradient_accumulation_steps": args.grad_accum,
+        "num_train_epochs": args.epochs,
+        "learning_rate": args.lr,
+        "lr_scheduler_type": "cosine",
+        "warmup_steps": warmup_steps,
+        "weight_decay": 0.0,
+        "max_grad_norm": 1.0,
+        "fp16": True,
+        "bf16": False,
+        "optim": "paged_adamw_8bit",
+        "gradient_checkpointing": True,
+        "gradient_checkpointing_kwargs": {"use_reentrant": False},
+        "logging_steps": 5,
+        "save_strategy": "epoch",
+        "save_total_limit": 2,
+        "report_to": "none",
+        "seed": args.seed,
+        "data_seed": args.seed,
+        "remove_unused_columns": False,
+        "packing": False,
+        "max_length": args.max_len,
+        "dataset_kwargs": {"skip_prepare_dataset": True},
+        "eos_token": IM_END,
+        "eval_strategy": "epoch" if val_rows else "no",
+    }
+    names = {f.name for f in dataclasses.fields(SFTConfig)}
+    kw, dropped = select_config_kwargs(names, required, optional)
+    for must in ("fp16", "gradient_checkpointing", "max_length", "per_device_train_batch_size",
+                 "learning_rate", "num_train_epochs", "optim"):
+        if must not in kw:
+            raise SystemExit(f"SFTConfig versi ini tidak punya '{must}'; periksa versi trl.")
+    if dropped:
+        print(f"PERINGATAN: field SFTConfig tidak ada di versi ini dan dibuang: {dropped}")
+    manifest["sft_config_dropped_fields"] = dropped
+    cfg = SFTConfig(**kw)
+
+    train_ds = Dataset.from_list(train_rows)
+    eval_ds = Dataset.from_list(val_rows) if val_rows else None
+    tok_kw = ("processing_class" if "processing_class" in
+              __import__("inspect").signature(SFTTrainer.__init__).parameters else "tokenizer")
+    trainer = SFTTrainer(model=model, args=cfg, train_dataset=train_ds, eval_dataset=eval_ds,
+                         data_collator=ResponseOnlyCollator(ids["pad"]), **{tok_kw: tokenizer})
+
+    cols = set(trainer.train_dataset.column_names)
+    if not {"input_ids", "labels"} <= cols:
+        raise SystemExit(f"dataset di trainer kehilangan kolom input_ids/labels: {sorted(cols)}")
+    batch = next(iter(trainer.get_train_dataloader()))
+    check_batch_masking(batch["input_ids"].tolist(), batch["labels"].tolist(),
+                        batch["attention_mask"].tolist(), ids)
+    print("pemeriksaan masking pada batch nyata: LULUS")
+    manifest["batch_masking_check"] = "passed"
+
+    result = trainer.train()
+    manifest["train_metrics"] = {k: v for k, v in result.metrics.items()}
+    manifest["log_history_tail"] = trainer.state.log_history[-5:]
+    trainer.save_model(str(args.output_dir))
+    tokenizer.save_pretrained(str(args.output_dir))
+    return manifest
+
+
+# ---------------------------------------------------------------- CLI
+def build_parser():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--train", nargs="+", required=True, help="JSONL pasangan Track A (prompt/response)")
+    ap.add_argument("--output-dir", type=Path, required=True)
+    ap.add_argument("--model", default=DEFAULT_MODEL)
+    ap.add_argument("--revision", default=DEFAULT_REVISION)
+    ap.add_argument("--system", default=None, help="pesan sistem opsional (default: tanpa)")
+    ap.add_argument("--max-len", type=int, default=1024)
+    ap.add_argument("--drop-too-long", action="store_true")
+    ap.add_argument("--val-frac", type=float, default=0.05)
+    ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--epochs", type=int, default=3)
+    ap.add_argument("--batch-size", type=int, default=1)
+    ap.add_argument("--grad-accum", type=int, default=16)
+    ap.add_argument("--lr", type=float, default=2e-4)
+    ap.add_argument("--warmup-frac", type=float, default=0.03)
+    ap.add_argument("--lora-r", type=int, default=16)
+    ap.add_argument("--lora-alpha", type=int, default=32)
+    ap.add_argument("--lora-dropout", type=float, default=0.05)
+    ap.add_argument("--dry-run", action="store_true",
+                    help="hanya tokenizer + data + masking; tanpa model, tanpa GPU")
+    ap.add_argument("--confirm-phase1-gate-cleared", action="store_true",
+                    help="pernyataan pemilik bahwa gerbang Fase 1 ROADMAP terpenuhi; wajib untuk melatih")
+    return ap
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    if not args.dry_run and not args.confirm_phase1_gate_cleared:
+        print("DITOLAK: ROADMAP 'Training rule' melarang training Track B sebelum gerbang Fase 1. "
+              "Jalankan --dry-run, atau beri --confirm-phase1-gate-cleared hanya bila pemilik "
+              "menyatakan gerbang terpenuhi.", file=sys.stderr)
+        return EXIT_REFUSED
+    try:
+        pairs = load_pairs(args.train)
+        train_pairs, val_pairs = split_by_instruction(pairs, args.val_frac, args.seed)
+        if not train_pairs:
+            raise ValueError("himpunan latih kosong setelah split")
+        tok = load_tokenizer(args.model, args.revision)
+        ids = check_special_tokens(tok)
+        train_rows, dropped_tr = build_rows(tok, train_pairs, ids, args.max_len, args.system,
+                                            args.drop_too_long)
+        val_rows, dropped_va = ((build_rows(tok, val_pairs, ids, args.max_len, args.system,
+                                            args.drop_too_long)) if val_pairs else ([], 0))
+        check_rows_masking(train_rows + val_rows, ids)
+        mismatch = boundary_mismatches(tok, train_pairs + val_pairs, args.system)
+    except ValueError as e:
+        print(f"DATA/TOKENIZER GAGAL: {e}", file=sys.stderr)
+        return EXIT_DATA
+
+    kinds = {}
+    for pr in pairs:
+        kinds[pr["kind"]] = kinds.get(pr["kind"], 0) + 1
+    manifest = {
+        "script": "train_qlora_sft.py", "script_version": __version__, "git_head": _git_head(),
+        "args": {k: (str(v) if isinstance(v, Path) else v) for k, v in vars(args).items()},
+        "model": args.model, "revision": args.revision,
+        "data_files": {p: sha256_file(p) for p in args.train},
+        "pairs_total": len(pairs), "pairs_by_kind": kinds,
+        "unique_instructions": len({p["instruction"] for p in pairs}),
+        "train_rows": len(train_rows), "val_rows": len(val_rows),
+        "dropped_too_long": dropped_tr + dropped_va,
+        "boundary_token_mismatches": mismatch,
+        "special_token_ids": ids,
+        "response_tokens_supervised": sum(sum(1 for v in r["labels"] if v != IGNORE) for r in train_rows),
+        "tokens_total": sum(len(r["input_ids"]) for r in train_rows),
+        "dry_run": bool(args.dry_run),
+    }
+    print(json.dumps(manifest, indent=2, ensure_ascii=False))
+    if args.dry_run:
+        return 0
+
+    manifest["library_versions"] = library_versions()
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        run_training(args, tok, ids, train_rows, val_rows, manifest)
+    finally:
+        (args.output_dir / "train_manifest.json").write_text(
+            json.dumps(manifest, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -98,3 +98,6 @@ No training run for Track B before the Phase 1 gate. Track A SFT code is on main
 Runs recorded in docs/EXPERIMENTS.md: SFT with response-only loss, a fixed behavioural
 suite, and a refusal/over-refusal experiment. These validate the method on a 33.7M model;
 they do not show capability and say nothing about 7-8B models.
+A gated QLoRA script for Track B exists as preparation (scripts/train_qlora_sft.py, docs/KAGGLE_TRAIN_QLORA.md,
+added 2026-12-03). It refuses to train without an explicit owner flag, has not been run on a GPU, and does not
+change this rule.
