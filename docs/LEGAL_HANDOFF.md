@@ -2,7 +2,8 @@
 
 Status: DRAFT prepared on 2026-12-02 for the owner to send together with docs/LEGAL_QUESTIONS.md. It is a
 cover note, not legal advice and not a legal conclusion. Nothing here has been reviewed by a lawyer. Items
-marked [OWNER] must be completed by the owner before the note is sent.
+Jurisdiction, audience and contact were filled in on 2026-12-03 from the owner's statement; any item
+still marked [OWNER] must be completed by the owner before the note is sent.
 
 ## 1. What the project is
 
@@ -11,8 +12,10 @@ support. The scope (decision D2, accepted 2026-11-25) is defensive and analytica
 authorised testing; working exploits and malware are out of scope. The project code is public under the
 Apache License 2.0. No model weights are published; they are private.
 
-Jurisdiction and audience: [OWNER: the country of the author and the intended audience of any release].
-Q8 (personal data), Q9 (EU AI Act) and Q10 (export control, dual use) depend on it.
+Jurisdiction: Indonesia (the owner's statement of 2026-12-03). Intended audience of any release:
+cyber-security researchers, open-source developers and IT professionals (same statement). [OWNER: the
+geographic reach of that audience was not stated, for example whether users outside Indonesia, such as in
+the EU, are expected.] Q8 (personal data), Q9 (EU AI Act) and Q10 (export control, dual use) depend on it.
 
 ## 2. What is asked, in order of priority
 
@@ -84,12 +87,13 @@ by the assistant. Pages can change; the reader should read the live versions.
 
 Any form is fine. For each question it helps to have: the answer, the conditions or assumptions behind it,
 the jurisdiction it is given for, and what further facts would change it. The owner records the answers
-verbatim in docs/LEGAL_QUESTIONS.md. Contact: the repository owner (GitHub: zerforge) [OWNER: add a
-contact method if a different one should be used].
+verbatim in docs/LEGAL_QUESTIONS.md. Contact: the repository's issue tracker, https://github.com/zerforge/Aegis-Core/issues (the owner's
+statement of 2026-12-03). The tracker is public, so confidential material should not be posted there.
 
 ## 8. Before sending (checklist for the owner)
 
-1. Fill in the jurisdiction and audience in section 1.
+1. Jurisdiction, audience and contact were filled in on 2026-12-03; add the geographic reach of the
+   audience (section 1) and check that all three are still right.
 2. Decide whether to send Q1 to Q12 in full or a narrowed list; record the reason if narrowed.
 3. Open each address in section 5 once.
 4. Check that the weights are still not published and the release intent in section 3 still holds.
