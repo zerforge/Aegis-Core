@@ -4,6 +4,10 @@ STATUS: Track B. ROADMAP "Training rule": tidak ada training Track B sebelum ger
 terpenuhi. Skrip ini menolak melatih tanpa --confirm-phase1-gate-cleared (pernyataan pemilik,
 bukan pemeriksaan otomatis). Tanpa flag itu hanya --dry-run yang jalan (tokenizer + data +
 masking, tanpa memuat model, tanpa GPU).
+--smoke (disetujui pemilik 2026-12-03, DECISIONS D11): memuat model 4-bit, memasang LoRA, membangun
+trainer dan memeriksa satu batch nyata, lalu BERHENTI sebelum trainer.train(): nol langkah optimizer,
+tanpa forward/backward, tanpa menyimpan adapter. Butuh GPU dan --confirm-smoke-only-no-training (bukan
+flag gerbang: gerbang Fase 1 belum terpenuhi, jadi flag itu tidak boleh dipakai untuk smoke).
 
 Metode:
 - Basis 4-bit NF4 (bitsandbytes), compute fp16 (T4 tidak punya bf16), adapter LoRA (peft).
@@ -401,6 +405,13 @@ def run_training(args, tokenizer, ids, train_rows, val_rows, manifest):
                         batch["attention_mask"].tolist(), ids)
     print("pemeriksaan masking pada batch nyata: LULUS")
     manifest["batch_masking_check"] = "passed"
+    manifest["cuda_max_memory_allocated_gib"] = round(torch.cuda.max_memory_allocated() / 2 ** 30, 2)
+
+    if args.smoke:
+        manifest["smoke"] = {"trainer_constructed": True, "train_called": False, "optimizer_steps": 0}
+        print("SMOKE selesai: model dimuat, LoRA terpasang, trainer dibangun, batch diperiksa. "
+              "trainer.train() TIDAK dipanggil.")
+        return manifest
 
     result = trainer.train()
     manifest["train_metrics"] = {k: v for k, v in result.metrics.items()}
@@ -432,6 +443,10 @@ def build_parser():
     ap.add_argument("--lora-dropout", type=float, default=0.05)
     ap.add_argument("--dry-run", action="store_true",
                     help="hanya tokenizer + data + masking; tanpa model, tanpa GPU")
+    ap.add_argument("--smoke", action="store_true",
+                    help="muat model + LoRA + trainer + periksa satu batch, lalu berhenti; tanpa training")
+    ap.add_argument("--confirm-smoke-only-no-training", action="store_true",
+                    help="pernyataan pemilik bahwa ini hanya uji pemuatan (DECISIONS D11), bukan training")
     ap.add_argument("--confirm-phase1-gate-cleared", action="store_true",
                     help="pernyataan pemilik bahwa gerbang Fase 1 ROADMAP terpenuhi; wajib untuk melatih")
     return ap
@@ -439,7 +454,15 @@ def build_parser():
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
-    if not args.dry_run and not args.confirm_phase1_gate_cleared:
+    if args.smoke and args.dry_run:
+        print("DITOLAK: --smoke dan --dry-run tidak boleh dipakai bersamaan.", file=sys.stderr)
+        return EXIT_REFUSED
+    if args.smoke:
+        if not args.confirm_smoke_only_no_training:
+            print("DITOLAK: --smoke butuh --confirm-smoke-only-no-training (DECISIONS D11).",
+                  file=sys.stderr)
+            return EXIT_REFUSED
+    elif not args.dry_run and not args.confirm_phase1_gate_cleared:
         print("DITOLAK: ROADMAP 'Training rule' melarang training Track B sebelum gerbang Fase 1. "
               "Jalankan --dry-run, atau beri --confirm-phase1-gate-cleared hanya bila pemilik "
               "menyatakan gerbang terpenuhi.", file=sys.stderr)
@@ -478,6 +501,7 @@ def main(argv=None):
         "response_tokens_supervised": sum(sum(1 for v in r["labels"] if v != IGNORE) for r in train_rows),
         "tokens_total": sum(len(r["input_ids"]) for r in train_rows),
         "dry_run": bool(args.dry_run),
+        "mode": "dry_run" if args.dry_run else ("smoke" if args.smoke else "train"),
     }
     print(json.dumps(manifest, indent=2, ensure_ascii=False))
     if args.dry_run:
@@ -488,7 +512,7 @@ def main(argv=None):
     try:
         run_training(args, tok, ids, train_rows, val_rows, manifest)
     finally:
-        (args.output_dir / "train_manifest.json").write_text(
+        (args.output_dir / ("smoke_manifest.json" if args.smoke else "train_manifest.json")).write_text(
             json.dumps(manifest, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
     return 0
 
