@@ -529,10 +529,10 @@ class FakeDataset:
 
 
 def install_fakes(monkeypatch, calls, lora_dtype="float32", cuda=True, with_trainable=True,
-                  drop_label_col=False, bad_batch=False, config_cls=FakeSFTConfig):
+                  drop_label_col=False, bad_batch=False, config_cls=FakeSFTConfig, n_gpu=1):
     torch = types.ModuleType("torch")
     torch.float16, torch.float32, torch.long = "float16", "float32", "long"
-    torch.cuda = types.SimpleNamespace(is_available=lambda: cuda,
+    torch.cuda = types.SimpleNamespace(is_available=lambda: cuda, device_count=lambda: n_gpu,
                                        max_memory_allocated=lambda: 3 * 2 ** 30)
     torch.tensor = lambda v, dtype=None: FakeTensor(v)
 
@@ -748,3 +748,65 @@ def test_mode_manifest_latih_dan_dry_run(tmp_path, monkeypatch, capsys):
     capsys.readouterr()
     assert tq.main(["--train", str(_data(tmp_path)), "--output-dir", str(tmp_path / "o2"), "--dry-run"]) == 0
     assert json.loads(capsys.readouterr().out)["mode"] == "dry_run"
+
+
+# ------------------------------------------------------------------ perbaikan setelah smoke pertama (2026-12-04)
+@pytest.mark.parametrize("n", [0, 2])
+def test_run_training_menolak_selain_satu_gpu_sebelum_memuat_model(monkeypatch, tmp_path, n):
+    calls = {}
+    with pytest.raises(SystemExit, match="CUDA_VISIBLE_DEVICES=0"):
+        fake_run_with_calls(monkeypatch, tmp_path, calls, n_gpu=n)
+    assert "from_pretrained" not in calls
+
+
+def fake_run_with_calls(monkeypatch, tmp_path, calls, **opts):
+    install_fakes(monkeypatch, calls, **opts)
+    tok, ids = FakeSaveTok(), ids_of()
+    rows, _ = tq.build_rows(tok, [pair("a", "b")] * 3, ids, 1000)
+    args = tq.build_parser().parse_args(["--train", "x", "--output-dir", str(tmp_path / "o")] + SMOKE)
+    return tq.run_training(args, tok, ids, rows, [], {})
+
+
+def _clean_env(monkeypatch):
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "tmp")   # mencatat keadaan awal agar dipulihkan
+    monkeypatch.delenv("CUDA_VISIBLE_DEVICES")
+
+
+def test_main_mengatur_satu_gpu_bila_belum_diatur_dan_menghormati_yang_sudah_ada(tmp_path, monkeypatch):
+    import os
+    _no_heavy(monkeypatch)
+    _clean_env(monkeypatch)
+    assert tq.main(["--train", str(_data(tmp_path)), "--output-dir", str(tmp_path / "o1")] + SMOKE) == 0
+    assert os.environ["CUDA_VISIBLE_DEVICES"] == "0"
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "1")
+    assert tq.main(["--train", str(_data(tmp_path)), "--output-dir", str(tmp_path / "o2")] + SMOKE) == 0
+    assert os.environ["CUDA_VISIBLE_DEVICES"] == "1"
+
+
+def test_dry_run_tidak_mengubah_cuda_visible_devices(tmp_path, monkeypatch):
+    import os
+    _no_heavy(monkeypatch)
+    _clean_env(monkeypatch)
+    assert tq.main(["--train", str(_data(tmp_path)), "--output-dir", str(tmp_path / "o"), "--dry-run"]) == 0
+    assert "CUDA_VISIBLE_DEVICES" not in os.environ
+
+
+def test_main_mencatat_error_di_manifest_dan_meneruskan_pengecualian(tmp_path, monkeypatch):
+    monkeypatch.setattr(tq, "load_tokenizer", lambda m, r: FakeTok())
+
+    def boom(*a, **k):
+        raise RuntimeError("kegagalan buatan")
+    monkeypatch.setattr(tq, "run_training", boom)
+    _clean_env(monkeypatch)
+    out = tmp_path / "o"
+    with pytest.raises(RuntimeError, match="buatan"):
+        tq.main(["--train", str(_data(tmp_path)), "--output-dir", str(out)] + SMOKE)
+    man = json.loads((out / "smoke_manifest.json").read_text(encoding="utf-8"))
+    assert man["error"] == "RuntimeError: kegagalan buatan" and man["mode"] == "smoke"
+
+
+def test_main_berkas_data_tidak_ada_exit_3_tanpa_traceback(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(tq, "load_tokenizer", lambda m, r: FakeTok())
+    rc = tq.main(["--train", str(tmp_path / "tidak_ada.jsonl"), "--output-dir", str(tmp_path / "o"), "--dry-run"])
+    err = capsys.readouterr().err
+    assert rc == tq.EXIT_DATA and "FileNotFoundError" in err and "tidak_ada.jsonl" in err
