@@ -13,10 +13,11 @@ not the gate flag.
 | Item | State |
 | --- | --- |
 | Instruction recovery from Track A tags, ChatML rendering, label masking, padding, train/validation split, CLI refusal without the gate, dry-run | Tested on CPU with a fake tokenizer (tests/test_train_qlora_sft.py); mutation-tested (106 of 106 mutants killed). The `--smoke` and training control flow (what is called and what is not) is tested against fake torch/transformers/peft/trl objects, so it does not check the real libraries |
-| Real Qwen3-8B-Base tokenizer: that `<\|im_start\|>`, `<\|im_end\|>`, `<\|endoftext\|>` are single tokens, pad token, boundary effects | NOT verified. The script checks and fails at run time (`--dry-run` does it without a GPU). The tokenizer_config.json page could not be fetched when this was written |
-| 4-bit loading, peft wrapping, SFTConfig field names, SFTTrainer accepting pre-tokenized data with a custom collator, fp16 stability, memory on a T4 | NOT verified (no GPU in the author's environment). The script checks several of these at run time and stops with a message |
+| Real Qwen3-8B-Base tokenizer: that `<\|im_start\|>`, `<\|im_end\|>`, `<\|endoftext\|>` are single tokens, pad token, boundary effects | Verified by the dry run of 2026-12-03 (docs/EXPERIMENTS.md): ids 151644, 151645, 151643, pad 151643, 0 boundary mismatches on the contrast data |
+| Model download at the pinned revision, 4-bit loading, peft wrapping (fp32 LoRA parameters), building `SFTConfig` with the installed TRL | Seen in the first smoke run of 2026-12-04 (docs/EXPERIMENTS.md): 16.4 GB downloaded, 399 weights loaded, 43,646,976 trainable parameters, no `SFTConfig` field dropped on TRL 1.19.0 |
+| `SFTTrainer` accepting pre-tokenized rows with the project's collator, the real-batch masking check, fp16 stability, memory on a T4 | NOT verified. The first smoke run stopped earlier, at `SFTTrainer.__init__`, because two GPUs were visible (fixed in script v0.1.1) |
 | Hyperparameters | PROPOSALS (r=16, alpha=32, dropout 0.05, lr 2e-4, 3 epochs, batch 1 x accumulation 16, max length 1024, cosine, 3% warmup, paged 8-bit AdamW). No earlier written instruction from the owner was found |
-| Library versions on the Kaggle image | Seen on 2026-12-03 (EXPERIMENTS.md): torch 2.11.0+cu130, transformers 5.20.2, peft 0.21.2, accelerate 1.15.0, datasets 4.8.5; `trl` and `bitsandbytes` were not in the listing (inferred not preinstalled). Their versions are NOT known until installed; the run records them in `train_manifest.json`. Pin them in the repository after the first successful run |
+| Library versions on the Kaggle image | Seen on 2026-12-03 and 2026-12-04 (EXPERIMENTS.md): torch 2.11.0+cu130, transformers 5.20.2, peft 0.21.2, accelerate 1.15.0, datasets 4.8.5, Python 3.13.16; `trl` and `bitsandbytes` were not preinstalled, `pip install trl bitsandbytes` gave trl 1.19.0 and bitsandbytes 0.50.2. The run records the versions in its manifest. Pin them in the repository after the first successful run |
 
 ## DataCollatorForCompletionOnlyLM
 
@@ -99,7 +100,9 @@ LoRA adapter, the tokenizer and `train_manifest.json` (script version, repositor
 library versions, data file sha256, row counts, special token ids, trainable parameters, metrics). The
 adapter is not merged into the base model.
 
-Likely first failures (not observed, only anticipated): fp16 overflow with a non-finite loss (the bake-off
+Observed on 2026-12-04: `SFTTrainer` refused `nn.DataParallel` with two T4 visible; since v0.1.1 the script sets
+`CUDA_VISIBLE_DEVICES=0` when it is not set and refuses to start with any other GPU count. A failed run now writes
+the error into the manifest. Anticipated, not observed: fp16 overflow with a non-finite loss (the bake-off
 saw the same risk for Qwen3 in fp16; record it and do not silently change dtype), out of memory on the T4
 (lower `--max-len`), SFTConfig field renamed in the installed TRL (the script stops and names the field).
 

@@ -1,4 +1,4 @@
-"""SFT QLoRA untuk Qwen3-8B-Base di Kaggle (v0.1.0, prototipe; GPU BELUM DIUJI).
+"""SFT QLoRA untuk Qwen3-8B-Base di Kaggle (v0.1.1, prototipe; jalur training GPU BELUM DIUJI).
 
 STATUS: Track B. ROADMAP "Training rule": tidak ada training Track B sebelum gerbang Fase 1
 terpenuhi. Skrip ini menolak melatih tanpa --confirm-phase1-gate-cleared (pernyataan pemilik,
@@ -8,6 +8,8 @@ masking, tanpa memuat model, tanpa GPU).
 trainer dan memeriksa satu batch nyata, lalu BERHENTI sebelum trainer.train(): nol langkah optimizer,
 tanpa forward/backward, tanpa menyimpan adapter. Butuh GPU dan --confirm-smoke-only-no-training (bukan
 flag gerbang: gerbang Fase 1 belum terpenuhi, jadi flag itu tidak boleh dipakai untuk smoke).
+Satu GPU: skrip mengatur CUDA_VISIBLE_DEVICES=0 bila belum diatur, karena SFTTrainer (TRL 1.19.0) menolak
+nn.DataParallel yang dipakai Trainer saat beberapa GPU terlihat (kegagalan smoke pertama, 2026-12-04).
 
 Metode:
 - Basis 4-bit NF4 (bitsandbytes), compute fp16 (T4 tidak punya bf16), adapter LoRA (peft).
@@ -33,6 +35,7 @@ import dataclasses
 import hashlib
 import json
 import math
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -40,7 +43,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from format_cyber_sft import ASSISTANT_TAG, USER_TAG  # noqa: E402
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 DEFAULT_MODEL = "Qwen/Qwen3-8B-Base"
 DEFAULT_REVISION = "49e3418fbbbca6ecbdf9608b4d22e5a407081db4"  # pin dari docs/EXPERIMENTS.md
@@ -316,6 +319,9 @@ def run_training(args, tokenizer, ids, train_rows, val_rows, manifest):
 
     if not torch.cuda.is_available():
         raise SystemExit("CUDA tidak tersedia (Kaggle: Accelerator GPU T4).")
+    if torch.cuda.device_count() != 1:
+        raise SystemExit(f"{torch.cuda.device_count()} GPU terlihat; skrip ini memakai tepat satu. "
+                         "Jalankan dengan CUDA_VISIBLE_DEVICES=0 (SFTTrainer menolak nn.DataParallel).")
     if not hasattr(transformers, "Qwen3ForCausalLM"):
         raise SystemExit("transformers terpasang tidak punya Qwen3ForCausalLM; perbarui.")
     set_seed(args.seed)
@@ -480,8 +486,8 @@ def main(argv=None):
                                             args.drop_too_long)) if val_pairs else ([], 0))
         check_rows_masking(train_rows + val_rows, ids)
         mismatch = boundary_mismatches(tok, train_pairs + val_pairs, args.system)
-    except ValueError as e:
-        print(f"DATA/TOKENIZER GAGAL: {e}", file=sys.stderr)
+    except (ValueError, OSError) as e:
+        print(f"DATA/TOKENIZER GAGAL: {type(e).__name__}: {e}", file=sys.stderr)
         return EXIT_DATA
 
     kinds = {}
@@ -509,8 +515,12 @@ def main(argv=None):
 
     manifest["library_versions"] = library_versions()
     args.output_dir.mkdir(parents=True, exist_ok=True)
+    os.environ.setdefault("CUDA_VISIBLE_DEVICES", "0")
     try:
         run_training(args, tok, ids, train_rows, val_rows, manifest)
+    except BaseException as e:
+        manifest["error"] = f"{type(e).__name__}: {e}"
+        raise
     finally:
         (args.output_dir / ("smoke_manifest.json" if args.smoke else "train_manifest.json")).write_text(
             json.dumps(manifest, indent=2, ensure_ascii=False, default=str), encoding="utf-8")

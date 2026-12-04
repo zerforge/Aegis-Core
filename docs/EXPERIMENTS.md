@@ -1530,3 +1530,36 @@ epoch, 258 in total, 8 warmup steps. Validation holds 26 instructions (78 / 3, e
 **Not verified.** 4-bit model loading, peft wrapping, the fields of the installed TRL `SFTConfig`, `SFTTrainer`
 accepting pre-tokenised rows with the project's collator, fp16 stability and memory on a T4. TRL and
 bitsandbytes still have to be installed and their versions recorded; unpinned installs are not reproducible.
+
+## Phase 3 preparation: QLoRA smoke run, first attempt, stopped at SFTTrainer (2026-12-04, Kaggle T4 x2)
+
+**What was run.** `scripts/train_qlora_sft.py --smoke --confirm-smoke-only-no-training` at commit db60add (the merge
+of PR #26; script v0.1.0), under D11. A smoke run loads the model, attaches LoRA and builds the trainer; it does not
+train, run a forward or backward pass, or save an adapter, and it did none of these. The ROADMAP "Training rule" is
+unchanged and G2 is still not met. An earlier invocation in the same session failed at once because the dataset was
+not attached to the notebook (a missing input, before any model step). The output below was pasted by the owner.
+
+**Environment (as printed).** 2 x Tesla T4; Python 3.13.16; torch 2.11.0+cu130; transformers 5.20.2; peft 0.21.2;
+accelerate 1.15.0; datasets 4.8.5. `pip install trl bitsandbytes` (no `-U`) gave trl 1.19.0 and bitsandbytes
+0.50.2 and left the other libraries unchanged. Data: the same file as the dry run (sha256 6f7b3d5c...cbb9211),
+attached from a new private Kaggle dataset.
+
+| Step (from the run output and manifest) | Result |
+| --- | --- |
+| Tokenizer, data, split, masking check | As in the dry run: 1368 train rows, 78 validation rows, 0 dropped, 0 boundary mismatches |
+| Model download, Qwen/Qwen3-8B-Base at 49e3418fbbbc | 5 files, 16.4 GB, 1 min 20 s on the Kaggle network |
+| 4-bit loading | 399 of 399 weights loaded in 40 s |
+| LoRA wiring (r=16, 7 projection types) | 43,646,976 trainable parameters of 4,761,498,624 counted (4-bit weights are counted packed); the script's check that all trainable parameters are fp32 passed |
+| `SFTConfig` on TRL 1.19.0 | Built; `sft_config_dropped_fields` is empty, so every field the script passes exists in this version |
+| Steps planned | 86 per epoch, 258 in total, 8 warmup (matches the earlier hand calculation) |
+| `SFTTrainer(...)` | **Failed**: `ValueError: SFTTrainer does not support nn.DataParallel, which Trainer uses when several GPUs are visible to a single process. Launch the script with accelerate launch or torchrun, or make a single GPU visible with CUDA_VISIBLE_DEVICES` |
+
+**Reading.** The failure is in the launch configuration (two GPUs visible to one process), not in the data or
+the masking. The cause is taken from the error text; no separate test of it was run. The run did not reach the
+real-batch masking check, the memory reading or anything after it. Script v0.1.1 sets `CUDA_VISIBLE_DEVICES=0`
+when it is not set, refuses to start when the visible GPU count is not one (before the model is loaded), records a
+failure in the manifest (`error`) and reports a missing data file as exit code 3. These changes are tested only
+with fake libraries.
+
+**Not verified.** `SFTTrainer` accepting pre-tokenised rows with the project's collator on TRL 1.19.0, the
+real-batch masking check, GPU memory on a T4, fp16 stability. Kaggle GPU hours used were not recorded.
