@@ -772,7 +772,7 @@ def _clean_env(monkeypatch):
     monkeypatch.delenv("CUDA_VISIBLE_DEVICES")
 
 
-def test_main_mengatur_satu_gpu_bila_belum_diatur_dan_menghormati_yang_sudah_ada(tmp_path, monkeypatch):
+def test_main_mengatur_satu_gpu_bila_belum_diatur_dan_memangkas_daftar(tmp_path, monkeypatch):
     import os
     _no_heavy(monkeypatch)
     _clean_env(monkeypatch)
@@ -781,6 +781,37 @@ def test_main_mengatur_satu_gpu_bila_belum_diatur_dan_menghormati_yang_sudah_ada
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "1")
     assert tq.main(["--train", str(_data(tmp_path)), "--output-dir", str(tmp_path / "o2")] + SMOKE) == 0
     assert os.environ["CUDA_VISIBLE_DEVICES"] == "1"
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "0,1")
+    assert tq.main(["--train", str(_data(tmp_path)), "--output-dir", str(tmp_path / "o3")] + SMOKE) == 0
+    assert os.environ["CUDA_VISIBLE_DEVICES"] == "0"
+
+
+@pytest.mark.parametrize("before,after", [
+    (None, "0"), ("0,1", "0"), ("1", "1"), ("1,0", "1"), (" 2 , 3", "2"),
+    ("GPU-aaa,GPU-bbb", "GPU-aaa"), ("", ""), (",1", ",1"), ("-1", "-1"),
+])
+def test_limit_to_one_gpu_kasus(before, after):
+    env = {} if before is None else {"CUDA_VISIBLE_DEVICES": before}
+    assert tq.limit_to_one_gpu(env) == after and env["CUDA_VISIBLE_DEVICES"] == after
+
+
+def test_batas_gpu_dipasang_sebelum_tokenizer_dan_pustaka_dimuat(tmp_path, monkeypatch):
+    import os
+    seen = {}
+
+    def tok(m, r):
+        seen["tokenizer"] = os.environ.get("CUDA_VISIBLE_DEVICES")
+        return FakeTok()
+
+    def versions():
+        seen["versions"] = os.environ.get("CUDA_VISIBLE_DEVICES")
+        return {}
+    monkeypatch.setattr(tq, "load_tokenizer", tok)
+    monkeypatch.setattr(tq, "library_versions", versions)
+    monkeypatch.setattr(tq, "run_training", lambda *a, **k: None)
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "0,1")
+    assert tq.main(["--train", str(_data(tmp_path)), "--output-dir", str(tmp_path / "o")] + SMOKE) == 0
+    assert seen == {"tokenizer": "0", "versions": "0"}
 
 
 def test_dry_run_tidak_mengubah_cuda_visible_devices(tmp_path, monkeypatch):

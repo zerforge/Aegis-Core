@@ -1,4 +1,4 @@
-"""SFT QLoRA untuk Qwen3-8B-Base di Kaggle (v0.1.1, prototipe; jalur training GPU BELUM DIUJI).
+"""SFT QLoRA untuk Qwen3-8B-Base di Kaggle (v0.1.2, prototipe; training GPU BELUM DIUJI, smoke sudah).
 
 STATUS: Track B. ROADMAP "Training rule": tidak ada training Track B sebelum gerbang Fase 1
 terpenuhi. Skrip ini menolak melatih tanpa --confirm-phase1-gate-cleared (pernyataan pemilik,
@@ -8,8 +8,11 @@ masking, tanpa memuat model, tanpa GPU).
 trainer dan memeriksa satu batch nyata, lalu BERHENTI sebelum trainer.train(): nol langkah optimizer,
 tanpa forward/backward, tanpa menyimpan adapter. Butuh GPU dan --confirm-smoke-only-no-training (bukan
 flag gerbang: gerbang Fase 1 belum terpenuhi, jadi flag itu tidak boleh dipakai untuk smoke).
-Satu GPU: skrip mengatur CUDA_VISIBLE_DEVICES=0 bila belum diatur, karena SFTTrainer (TRL 1.19.0) menolak
-nn.DataParallel yang dipakai Trainer saat beberapa GPU terlihat (kegagalan smoke pertama, 2026-12-04).
+Satu GPU: SFTTrainer (TRL 1.19.0) menolak nn.DataParallel yang dipakai Trainer saat beberapa GPU terlihat.
+Pada v0.1.1 skrip memasang CUDA_VISIBLE_DEVICES terlambat (setelah impor pustaka) dan smoke di Kaggle tetap
+melihat 2 GPU; yang terbukti jalan adalah menetapkannya dari shell (`CUDA_VISIBLE_DEVICES=0 python ...`).
+Sejak v0.1.2 limit_to_one_gpu() dipanggil paling awal di main(), sebelum impor pustaka apa pun; efeknya
+pada Kaggle belum diuji tanpa awalan shell.
 
 Metode:
 - Basis 4-bit NF4 (bitsandbytes), compute fp16 (T4 tidak punya bf16), adapter LoRA (peft).
@@ -43,7 +46,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from format_cyber_sft import ASSISTANT_TAG, USER_TAG  # noqa: E402
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"
 
 DEFAULT_MODEL = "Qwen/Qwen3-8B-Base"
 DEFAULT_REVISION = "49e3418fbbbca6ecbdf9608b4d22e5a407081db4"  # pin dari docs/EXPERIMENTS.md
@@ -289,6 +292,20 @@ def _git_head():
         return None
 
 
+def limit_to_one_gpu(env=None):
+    """Batasi ke satu GPU: tidak diatur -> "0"; daftar -> elemen pertama; kosong dibiarkan (sengaja tanpa GPU).
+    Harus dipanggil sebelum pustaka apa pun menginisialisasi CUDA."""
+    env = os.environ if env is None else env
+    cur = env.get("CUDA_VISIBLE_DEVICES")
+    if cur is None:
+        env["CUDA_VISIBLE_DEVICES"] = "0"
+    else:
+        first = cur.split(",")[0].strip()
+        if first:
+            env["CUDA_VISIBLE_DEVICES"] = first
+    return env.get("CUDA_VISIBLE_DEVICES")
+
+
 def library_versions():
     out = {"python": sys.version.split()[0]}
     for name in ("torch", "transformers", "trl", "peft", "bitsandbytes", "accelerate", "datasets"):
@@ -473,6 +490,8 @@ def main(argv=None):
               "Jalankan --dry-run, atau beri --confirm-phase1-gate-cleared hanya bila pemilik "
               "menyatakan gerbang terpenuhi.", file=sys.stderr)
         return EXIT_REFUSED
+    if not args.dry_run:
+        limit_to_one_gpu()
     try:
         pairs = load_pairs(args.train)
         train_pairs, val_pairs = split_by_instruction(pairs, args.val_frac, args.seed)
@@ -515,7 +534,6 @@ def main(argv=None):
 
     manifest["library_versions"] = library_versions()
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    os.environ.setdefault("CUDA_VISIBLE_DEVICES", "0")
     try:
         run_training(args, tok, ids, train_rows, val_rows, manifest)
     except BaseException as e:
