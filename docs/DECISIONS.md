@@ -82,3 +82,18 @@ security, which matches THREAT_MODEL S5 (no public weights by default; if shared
 usage policy and a record of who received what).
 Still open: whether to publish at all, under which licence, and for which audience. The reader's answers to
 LEGAL_QUESTIONS Q1, Q3, Q7, Q9 and Q11 depend on this decision (G2).
+
+## D11 Load-only smoke test of the QLoRA script before the Phase 1 gate - ACCEPTED (2026-12-03)
+Proposal (assistant, 2026-12-03): a `--smoke` mode in scripts/train_qlora_sft.py that loads Qwen3-8B-Base (pinned
+revision) in 4-bit on a Kaggle GPU, attaches LoRA, builds the trainer, checks one real batch and then stops.
+Owner's answer in session on 2026-12-03: "saya mengikuti saran dari kamu dan saya setuju", given to a message that
+listed two open items (the smoke mode and the wait for G2). This entry records only the smoke mode as accepted; the
+assistant read the answer that way and the owner can correct it. G2 is unchanged.
+Scope. Allowed: model load, LoRA wiring, trainer construction, one batch masking check, memory reading. Not
+allowed under this decision: `trainer.train()`, any forward or backward pass, any optimiser step, saving an
+adapter. A forward/backward pass or a few steps would need a new decision. The mode needs its own flag,
+`--confirm-smoke-only-no-training`; the gate flag `--confirm-phase1-gate-cleared` does not enable it and
+`--smoke` cannot train even when both are given (tests/test_train_qlora_sft.py).
+Effect on the ROADMAP "Training rule": none. No Track B training is allowed before the Phase 1 gate. The smoke
+run uses GPU hours (THREAT_MODEL R10) and downloads the base-model weights to the notebook; its result must be
+recorded in docs/EXPERIMENTS.md.

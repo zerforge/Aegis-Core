@@ -448,3 +448,303 @@ def test_main_manifest_sha_dan_dropped_total(tmp_path, monkeypatch, capsys):
     m = json.loads(capsys.readouterr().out)
     assert m["data_files"][str(f)] == tq.sha256_file(f) != "0" * 64
     assert m["dropped_too_long"] == 40 and m["train_rows"] + m["val_rows"] == 40 and m["val_rows"] > 0
+
+
+# ================================================================== mode --smoke (DECISIONS D11)
+# Pustaka berat diganti objek palsu: yang diuji adalah ALUR KONTROL skrip (apa yang dipanggil dan apa
+# yang tidak), bukan perilaku pustaka asli. Asumsi tentang API pustaka asli tetap belum terverifikasi.
+import dataclasses  # noqa: E402
+import types  # noqa: E402
+
+
+class FakeTensor:
+    def __init__(self, v):
+        self.v = v
+
+    def tolist(self):
+        return self.v
+
+
+class FakeParam:
+    def __init__(self, dtype, requires_grad=True, n=10):
+        self.dtype, self.requires_grad, self._n = dtype, requires_grad, n
+
+    def numel(self):
+        return self._n
+
+
+class FakeModel:
+    def __init__(self, params):
+        self._params = params
+        self.config = types.SimpleNamespace(use_cache=True)
+        self.input_grads = False
+
+    def enable_input_require_grads(self):
+        self.input_grads = True
+
+    def named_parameters(self):
+        return list(self._params)
+
+    def parameters(self):
+        return [p for _, p in self._params]
+
+
+@dataclasses.dataclass
+class FakeSFTConfig:  # sengaja TANPA dataset_kwargs dan eos_token: harus dibuang dan dicatat
+    output_dir: str = ""
+    per_device_train_batch_size: int = 8
+    per_device_eval_batch_size: int = 8
+    gradient_accumulation_steps: int = 1
+    num_train_epochs: float = 1.0
+    learning_rate: float = 1e-3
+    lr_scheduler_type: str = "linear"
+    warmup_steps: int = 0
+    weight_decay: float = 0.0
+    max_grad_norm: float = 1.0
+    fp16: bool = False
+    bf16: bool = False
+    optim: str = "adamw"
+    gradient_checkpointing: bool = False
+    gradient_checkpointing_kwargs: dict = None
+    logging_steps: int = 500
+    save_strategy: str = "steps"
+    save_total_limit: int = None
+    report_to: str = "all"
+    seed: int = 0
+    data_seed: int = 0
+    remove_unused_columns: bool = True
+    packing: bool = False
+    max_length: int = 0
+    eval_strategy: str = "no"
+
+
+class FakeDataset:
+    def __init__(self, rows):
+        self.rows = rows
+        self.column_names = list(rows[0]) if rows else []
+
+    @classmethod
+    def from_list(cls, rows):
+        return cls(rows)
+
+
+def install_fakes(monkeypatch, calls, lora_dtype="float32", cuda=True, with_trainable=True,
+                  drop_label_col=False, bad_batch=False, config_cls=FakeSFTConfig):
+    torch = types.ModuleType("torch")
+    torch.float16, torch.float32, torch.long = "float16", "float32", "long"
+    torch.cuda = types.SimpleNamespace(is_available=lambda: cuda,
+                                       max_memory_allocated=lambda: 3 * 2 ** 30)
+    torch.tensor = lambda v, dtype=None: FakeTensor(v)
+
+    tr = types.ModuleType("transformers")
+    tr.__version__ = "5.20.2"
+    tr.Qwen3ForCausalLM = object
+    tr.set_seed = lambda s: calls.setdefault("seed", s)
+    tr.BitsAndBytesConfig = lambda **kw: calls.setdefault("bnb", kw)
+
+    class AutoModel:
+        @staticmethod
+        def from_pretrained(name, **kw):
+            calls["from_pretrained"] = (name, kw)
+            return FakeModel([("base.w", FakeParam("float16", requires_grad=False, n=1000))])
+    tr.AutoModelForCausalLM = AutoModel
+
+    ds = types.ModuleType("datasets")
+    ds.Dataset = FakeDataset
+
+    pf = types.ModuleType("peft")
+    pf.LoraConfig = lambda **kw: calls.setdefault("lora", kw)
+
+    def get_peft_model(model, cfg):
+        calls["input_grads"], calls["use_cache"] = model.input_grads, model.config.use_cache
+        extra = [("lora.A", FakeParam(lora_dtype, True, 5))] if with_trainable else []
+        return FakeModel(model.named_parameters() + extra)
+    pf.get_peft_model = get_peft_model
+
+    class FakeTrainer:
+        def __init__(self, model, args, train_dataset, eval_dataset, data_collator, processing_class):
+            calls["trainer_args"] = args
+            calls["eval_rows"] = None if eval_dataset is None else len(eval_dataset.rows)
+            self.collator = data_collator
+            rows = train_dataset.rows
+            if drop_label_col:
+                rows = [{"input_ids": r["input_ids"]} for r in rows]
+            self.train_dataset = FakeDataset(rows)
+            self.rows = train_dataset.rows
+            self.state = types.SimpleNamespace(log_history=[{"loss": 1.0}])
+
+        def get_train_dataloader(self):
+            batch = self.collator(self.rows[:2])
+            if bad_batch:
+                batch["labels"] = FakeTensor([list(r) for r in batch["input_ids"].tolist()])
+            return [batch]
+
+        def train(self):
+            calls["train"] = calls.get("train", 0) + 1
+            return types.SimpleNamespace(metrics={"train_loss": 1.5})
+
+        def save_model(self, path):
+            calls["save_model"] = path
+    trl = types.ModuleType("trl")
+    trl.SFTConfig, trl.SFTTrainer = config_cls, FakeTrainer
+    for name, mod in (("torch", torch), ("transformers", tr), ("datasets", ds), ("peft", pf), ("trl", trl)):
+        monkeypatch.setitem(sys.modules, name, mod)
+
+
+class FakeSaveTok(FakeTok):
+    saved = []
+
+    def save_pretrained(self, path):
+        FakeSaveTok.saved.append(path)
+
+
+def fake_run(monkeypatch, tmp_path, extra, **opts):
+    calls = {}
+    install_fakes(monkeypatch, calls, **opts)
+    tok, ids = FakeSaveTok(), ids_of()
+    pairs = [pair(f"ins{i}", f"resp{i}") for i in range(40)]
+    train_rows, _ = tq.build_rows(tok, pairs[:30], ids, 1000)
+    val_rows, _ = tq.build_rows(tok, pairs[30:], ids, 1000)
+    args = tq.build_parser().parse_args(["--train", "x.jsonl", "--output-dir", str(tmp_path / "o")] + extra)
+    manifest = {}
+    tq.run_training(args, tok, ids, train_rows, val_rows, manifest)
+    return manifest, calls
+
+
+SMOKE = ["--smoke", "--confirm-smoke-only-no-training"]
+
+
+def test_smoke_tidak_memanggil_train_atau_menyimpan_adapter_dan_mencatat_hasil(monkeypatch, tmp_path):
+    m, calls = fake_run(monkeypatch, tmp_path, SMOKE)
+    assert "train" not in calls and "save_model" not in calls
+    assert m["smoke"] == {"trainer_constructed": True, "train_called": False, "optimizer_steps": 0}
+    assert m["batch_masking_check"] == "passed" and m["cuda_max_memory_allocated_gib"] == 3.0
+    assert "train_metrics" not in m and m["trainable_params"] == 5
+    assert sorted(m["sft_config_dropped_fields"]) == ["dataset_kwargs", "eos_token"]
+    assert calls["eval_rows"] == 10 and calls["trainer_args"].eval_strategy == "epoch"
+    assert calls["seed"] == 42 and calls["input_grads"] is True and calls["use_cache"] is False
+
+
+def test_smoke_memuat_model_ter_pin_4bit_nf4_fp16_dan_lora_semua_proyeksi(monkeypatch, tmp_path):
+    _, calls = fake_run(monkeypatch, tmp_path, SMOKE)
+    name, kw = calls["from_pretrained"]
+    assert name == tq.DEFAULT_MODEL and kw["revision"] == tq.DEFAULT_REVISION
+    assert kw["device_map"] == {"": 0} and kw["trust_remote_code"] is False
+    assert kw["dtype"] == "float16" and "torch_dtype" not in kw and kw["attn_implementation"] == "sdpa"
+    assert calls["bnb"]["bnb_4bit_quant_type"] == "nf4" and calls["bnb"]["bnb_4bit_compute_dtype"] == "float16"
+    assert calls["bnb"]["load_in_4bit"] is True and calls["bnb"]["bnb_4bit_use_double_quant"] is True
+    lo = calls["lora"]
+    assert lo["target_modules"] == list(tq.LORA_TARGETS) and lo["r"] == 16 and lo["lora_alpha"] == 32
+    assert lo["lora_dropout"] == 0.05 and lo["bias"] == "none" and lo["task_type"] == "CAUSAL_LM"
+    cfg = calls["trainer_args"]
+    assert cfg.gradient_checkpointing is True and cfg.gradient_checkpointing_kwargs == {"use_reentrant": False}
+    assert cfg.packing is False and cfg.remove_unused_columns is False and cfg.output_dir == str(tmp_path / "o")
+    assert cfg.per_device_train_batch_size == 1 and cfg.gradient_accumulation_steps == 16
+    assert cfg.fp16 is True and cfg.bf16 is False and cfg.optim == "paged_adamw_8bit"
+    assert cfg.max_length == 1024 and cfg.warmup_steps >= 1
+
+
+def test_transformers_4_memakai_torch_dtype(monkeypatch, tmp_path):
+    calls = {}
+    install_fakes(monkeypatch, calls)
+    sys.modules["transformers"].__version__ = "4.57.1"
+    tok, ids = FakeSaveTok(), ids_of()
+    rows, _ = tq.build_rows(tok, [pair("a", "b")] * 3, ids, 1000)
+    args = tq.build_parser().parse_args(["--train", "x", "--output-dir", str(tmp_path / "o")] + SMOKE)
+    tq.run_training(args, tok, ids, rows, [], {})
+    kw = calls["from_pretrained"][1]
+    assert kw["torch_dtype"] == "float16" and "dtype" not in kw
+    assert calls["eval_rows"] is None and calls["trainer_args"].eval_strategy == "no"
+
+
+def test_mode_latih_memanggil_train_sekali_dan_menyimpan_adapter(monkeypatch, tmp_path):
+    m, calls = fake_run(monkeypatch, tmp_path, ["--confirm-phase1-gate-cleared"])
+    assert calls["train"] == 1 and calls["save_model"] == str(tmp_path / "o")
+    assert m["train_metrics"] == {"train_loss": 1.5} and "smoke" not in m
+    assert m["log_history_tail"] == [{"loss": 1.0}] and FakeSaveTok.saved[-1] == str(tmp_path / "o")
+    assert m["steps_per_epoch"] == 2 and m["total_steps"] == 6 and m["warmup_steps"] == 1
+
+
+def test_run_training_berhenti_bila_cuda_tidak_ada(monkeypatch, tmp_path):
+    with pytest.raises(SystemExit, match="CUDA"):
+        fake_run(monkeypatch, tmp_path, SMOKE, cuda=False)
+
+
+def test_run_training_menolak_lora_bukan_fp32(monkeypatch, tmp_path):
+    with pytest.raises(SystemExit, match="fp32"):
+        fake_run(monkeypatch, tmp_path, SMOKE, lora_dtype="float16")
+
+
+def test_run_training_menolak_tanpa_parameter_terlatih(monkeypatch, tmp_path):
+    with pytest.raises(SystemExit, match="parameter terlatih"):
+        fake_run(monkeypatch, tmp_path, SMOKE, with_trainable=False)
+
+
+def test_run_training_menolak_sftconfig_tanpa_field_wajib(monkeypatch, tmp_path):
+    @dataclasses.dataclass
+    class NoFp16:
+        output_dir: str = ""
+        learning_rate: float = 0.0
+    with pytest.raises(SystemExit, match="fp16"):
+        fake_run(monkeypatch, tmp_path, SMOKE, config_cls=NoFp16)
+
+
+def test_run_training_menolak_dataset_yang_kehilangan_kolom_label(monkeypatch, tmp_path):
+    with pytest.raises(SystemExit, match="labels"):
+        fake_run(monkeypatch, tmp_path, SMOKE, drop_label_col=True)
+
+
+def test_run_training_menolak_batch_nyata_yang_masking_salah_sebelum_train(monkeypatch, tmp_path):
+    calls = {}
+    with pytest.raises(ValueError, match="batch"):
+        fake_run(monkeypatch, tmp_path, ["--confirm-phase1-gate-cleared"], bad_batch=True)
+
+
+# ------------------------------------------------------------------ gerbang CLI untuk --smoke
+def _no_heavy(monkeypatch):
+    monkeypatch.setattr(tq, "load_tokenizer", lambda m, r: FakeTok())
+    seen = {}
+
+    def fake_run_training(args, tok, ids, tr, va, manifest):
+        seen["args"] = args
+        manifest["marker"] = 1
+    monkeypatch.setattr(tq, "run_training", fake_run_training)
+    return seen
+
+
+def _data(tmp_path):
+    return write(tmp_path, "t.jsonl", [{"prompt": render_prompt(f"i{i}"), "response": "r"} for i in range(30)])
+
+
+def test_smoke_ditolak_tanpa_flag_smoke_walau_flag_gerbang_ada(tmp_path, monkeypatch, capsys):
+    seen = _no_heavy(monkeypatch)
+    out = str(tmp_path / "o")
+    for extra in (["--smoke"], ["--smoke", "--confirm-phase1-gate-cleared"]):
+        assert tq.main(["--train", str(_data(tmp_path)), "--output-dir", out] + extra) == tq.EXIT_REFUSED
+    assert "D11" in capsys.readouterr().err and "args" not in seen and not (tmp_path / "o").exists()
+
+
+def test_smoke_dan_dry_run_bersamaan_ditolak(tmp_path, monkeypatch):
+    seen = _no_heavy(monkeypatch)
+    rc = tq.main(["--train", str(_data(tmp_path)), "--output-dir", str(tmp_path / "o"), "--dry-run"] + SMOKE)
+    assert rc == tq.EXIT_REFUSED and "args" not in seen
+
+
+def test_smoke_dengan_flag_menulis_smoke_manifest_bukan_train_manifest(tmp_path, monkeypatch):
+    seen = _no_heavy(monkeypatch)
+    out = tmp_path / "o"
+    assert tq.main(["--train", str(_data(tmp_path)), "--output-dir", str(out)] + SMOKE) == 0
+    assert seen["args"].smoke is True
+    assert (out / "smoke_manifest.json").exists() and not (out / "train_manifest.json").exists()
+    man = json.loads((out / "smoke_manifest.json").read_text(encoding="utf-8"))
+    assert man["mode"] == "smoke" and man["marker"] == 1 and "library_versions" in man
+
+
+def test_mode_manifest_latih_dan_dry_run(tmp_path, monkeypatch, capsys):
+    _no_heavy(monkeypatch)
+    out = tmp_path / "o"
+    assert tq.main(["--train", str(_data(tmp_path)), "--output-dir", str(out), "--confirm-phase1-gate-cleared"]) == 0
+    assert json.loads((out / "train_manifest.json").read_text(encoding="utf-8"))["mode"] == "train"
+    capsys.readouterr()
+    assert tq.main(["--train", str(_data(tmp_path)), "--output-dir", str(tmp_path / "o2"), "--dry-run"]) == 0
+    assert json.loads(capsys.readouterr().out)["mode"] == "dry_run"

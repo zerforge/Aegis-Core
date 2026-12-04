@@ -3,13 +3,16 @@
 Status: DRAFT prepared on 2026-12-03 as Phase 3 preparation. The script has NOT been run on a GPU. Per
 docs/ROADMAP.md "Training rule", no Track B training is allowed before the Phase 1 gate (G2, legal
 reading, is not met). The script refuses to train without `--confirm-phase1-gate-cleared`, which is a
-statement by the owner and not an automatic check. Until then only `--dry-run` is meant to be used.
+statement by the owner and not an automatic check. Until then only `--dry-run` and, since D11 (2026-12-03),
+`--smoke` are meant to be used. `--smoke` loads the model, wires LoRA, builds the trainer, checks one real batch
+and stops: no `train()`, no forward or backward pass, no adapter saved. It needs `--confirm-smoke-only-no-training`,
+not the gate flag.
 
 ## What was checked and what was not
 
 | Item | State |
 | --- | --- |
-| Instruction recovery from Track A tags, ChatML rendering, label masking, padding, train/validation split, CLI refusal without the gate, dry-run | Tested on CPU with a fake tokenizer (tests/test_train_qlora_sft.py); mutation-tested (66 of 66 mutants killed) |
+| Instruction recovery from Track A tags, ChatML rendering, label masking, padding, train/validation split, CLI refusal without the gate, dry-run | Tested on CPU with a fake tokenizer (tests/test_train_qlora_sft.py); mutation-tested (106 of 106 mutants killed). The `--smoke` and training control flow (what is called and what is not) is tested against fake torch/transformers/peft/trl objects, so it does not check the real libraries |
 | Real Qwen3-8B-Base tokenizer: that `<\|im_start\|>`, `<\|im_end\|>`, `<\|endoftext\|>` are single tokens, pad token, boundary effects | NOT verified. The script checks and fails at run time (`--dry-run` does it without a GPU). The tokenizer_config.json page could not be fetched when this was written |
 | 4-bit loading, peft wrapping, SFTConfig field names, SFTTrainer accepting pre-tokenized data with a custom collator, fp16 stability, memory on a T4 | NOT verified (no GPU in the author's environment). The script checks several of these at run time and stops with a message |
 | Hyperparameters | PROPOSALS (r=16, alpha=32, dropout 0.05, lr 2e-4, 3 epochs, batch 1 x accumulation 16, max length 1024, cosine, 3% warmup, paged 8-bit AdamW). No earlier written instruction from the owner was found |
@@ -76,13 +79,22 @@ pairs (`--repeat`) never straddle the split.
 ```
 
 ```python
+# 4b. Smoke test (D11): needs the GPU. Loads the model and stops before training; writes smoke_manifest.json.
+#     Run after cell 2 (trl and bitsandbytes installed). Accelerator must be a GPU T4.
+!python Aegis-Core/scripts/train_qlora_sft.py --smoke --confirm-smoke-only-no-training \
+  --train /kaggle/input/datasets/fkrr035/aegis-contrast-sft-train-jsonl/aegis_contrast_sft_train.jsonl \
+  --output-dir /kaggle/working/aegis-qwen3-qlora-v0
+!cat /kaggle/working/aegis-qwen3-qlora-v0/smoke_manifest.json
+```
+
+```python
 # 5. Training. Do NOT run before the owner declares the Phase 1 gate cleared.
 !python Aegis-Core/scripts/train_qlora_sft.py --confirm-phase1-gate-cleared \
   --train /kaggle/input/<your-private-dataset>/contrast_train.jsonl \
   --output-dir /kaggle/working/aegis-qwen3-qlora-v0
 ```
 
-Exit codes: 0 ok; 2 refused (no gate flag); 3 data or tokenizer check failed. Output in `--output-dir`: the
+Exit codes: 0 ok; 2 refused (missing flag, or `--smoke` together with `--dry-run`); 3 data or tokenizer check failed. Output in `--output-dir`: the
 LoRA adapter, the tokenizer and `train_manifest.json` (script version, repository commit if available,
 library versions, data file sha256, row counts, special token ids, trainable parameters, metrics). The
 adapter is not merged into the base model.
