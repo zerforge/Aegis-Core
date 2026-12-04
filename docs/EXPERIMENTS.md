@@ -1563,3 +1563,47 @@ with fake libraries.
 
 **Not verified.** `SFTTrainer` accepting pre-tokenised rows with the project's collator on TRL 1.19.0, the
 real-batch masking check, GPU memory on a T4, fp16 stability. Kaggle GPU hours used were not recorded.
+
+## Phase 3 preparation: QLoRA smoke run, second attempt, completed (2026-12-04, Kaggle T4 x2)
+
+**What was run.** `scripts/train_qlora_sft.py --smoke --confirm-smoke-only-no-training` at commit 4e61237 (the merge
+of PR #27; script v0.1.1), under D11. As in the first attempt the run did not train, run a forward or backward pass
+or save an adapter. The ROADMAP "Training rule" is unchanged and G2 is still not met. The output was pasted by the
+owner. Same environment as the first attempt (2 x Tesla T4, Python 3.13.16, torch 2.11.0+cu130, transformers 5.20.2,
+peft 0.21.2, accelerate 1.15.0, datasets 4.8.5, trl 1.19.0, bitsandbytes 0.50.2) and the same data file
+(sha256 6f7b3d5c...cbb9211).
+
+**Invocation 1, without a shell prefix.** The script stopped at once with "2 GPU terlihat; skrip ini memakai tepat
+satu" and no model was downloaded; the manifest recorded the message in `error`. So the new GPU-count check and the
+error record work. The script's own attempt to limit itself to one GPU (`os.environ.setdefault`, v0.1.1) did not take
+effect. `echo $CUDA_VISIBLE_DEVICES` printed an empty line in the notebook shell, which together with two visible
+GPUs means the variable was not set. The cause is NOT established. The leading hypothesis is that a library import
+(the code printed library versions, including bitsandbytes, before setting the variable) initialised CUDA first; it
+was not tested.
+
+**Invocation 2, with `CUDA_VISIBLE_DEVICES=0` set in the shell.** It completed:
+
+| Step (printed by the script) | Result |
+| --- | --- |
+| Model download, Qwen/Qwen3-8B-Base at 49e3418fbbbc | 5 files, 16.4 GB, 1 min 17 s |
+| 4-bit loading | 399 of 399 weights in 36 s |
+| LoRA wiring | 43,646,976 trainable parameters of 4,761,498,624 counted; fp32 check passed |
+| `SFTConfig` on TRL 1.19.0 | Built; no field dropped |
+| `SFTTrainer(...)` with pre-tokenised rows and the project's collator | Built (the first attempt failed here because two GPUs were visible) |
+| Row columns at the trainer, then the masking check on a real batch from the trainer's dataloader | Passed |
+| Peak GPU memory (`torch.cuda.max_memory_allocated`) | 5.83 GiB |
+| Manifest `smoke` | trainer_constructed true, train_called false, optimizer_steps 0 |
+
+**Reading.**
+- The path from the pinned base model to a constructed `SFTTrainer` works on this image with TRL 1.19.0 when one GPU
+  is visible, and the response-only masking holds on a real batch from that trainer.
+- The 5.83 GiB is a reading after loading, LoRA wiring, trainer construction and fetching one batch. It contains no
+  forward pass, activations, gradients or optimiser state, so it is NOT an estimate of memory during training.
+- Script v0.1.2 limits itself to one GPU as the first step of `main()` (before any library import) and keeps only
+  the first entry if a list is already set. That is tested with fake libraries only; whether it works on Kaggle
+  without the shell prefix has not been tried.
+
+**Not verified.** A forward and backward pass, fp16 stability (a finite loss), memory during training on a T4, the
+8-bit paged optimiser on this stack, saving the adapter, the evaluation step, and anything about model quality.
+D11 does not allow a forward/backward test or training steps; those need a new decision, and training needs the
+Phase 1 gate. Kaggle GPU hours used were not recorded.
