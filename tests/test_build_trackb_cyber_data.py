@@ -662,3 +662,81 @@ def test_cross_split_hard_checks_fire_if_grouping_is_bypassed(tmp_path, monkeypa
     assert code == 3
     failed = manifest(od)["failed_checks"]
     assert "no_cross_split_jaccard_text" in failed and "no_cross_split_jaccard_response" in failed
+
+
+# ---------------------------------------------------------------- v0.2.0: kemiripan pada teks yang di-strip (D13)
+def linked(prose, urls):
+    """Kalimat dengan tautan: teks tautan sama, URL berbeda per dokumen."""
+    return " ".join(f"[{w}]({u}/{k})" for k, (w, u) in enumerate(zip(prose.split(), urls)))
+
+
+def test_similarity_is_computed_on_link_stripped_text_for_both_policies(tmp_path):
+    prose = words("same", 50)
+    objs, cwe = standard(60, 10)
+    objs.append(mitre_obj(300, desc=linked(prose, ["https://a.test/x"] * 50), name="DupA", ident="T3000"))
+    objs.append(mitre_obj(301, desc=linked(prose, ["https://b.test/yyyyyy"] * 50), name="DupB", ident="T3001"))
+    m, c = write_inputs(tmp_path, objs, cwe)
+    params = {"link_policy": "keep", "seed": 42, "eval_fraction": 0.1, "jaccard": 0.5, "ngram": 5}
+    docs, *_ = bt.plan(json.loads(m.read_text(encoding="utf-8")), bt.load_cwe_texts(c), params)
+    raw = bt.shingle_sets([d["text"] for d in docs if d["id"] in ("T3000", "T3001")], 5)
+    assert bt.jaccard(len(raw[0] & raw[1]), len(raw[0]), len(raw[1])) < 0.5  # mentah: URL berbeda menyembunyikan
+    for policy in ("keep", "strip"):
+        for seed in range(1, 7):
+            code, od = run(tmp_path, objs, cwe, "--seed", str(seed), out=f"{policy}{seed}", policy=policy)
+            assert code == 0
+            assert side_of(od, "T3000") == side_of(od, "T3001")
+            metas = {mm["id"]: mm["group"] for s in ("train", "eval")
+                     for mm in read_jsonl(od / f"trackb_cyber_meta_{s}.jsonl")}
+            assert metas["T3000"] == metas["T3001"] == "T3000"
+
+
+def test_split_is_identical_under_keep_and_strip_and_written_text_still_follows_the_policy(tmp_path):
+    prose = words("same", 50)
+    objs, cwe = standard(60, 10)
+    objs.append(mitre_obj(300, desc=linked(prose, ["https://a.test/x"] * 50), name="DupA", ident="T3000"))
+    objs.append(mitre_obj(301, desc=linked(prose, ["https://b.test/yyyyyy"] * 50), name="DupB", ident="T3001"))
+    code1, k = run(tmp_path, objs, cwe, out="k", policy="keep")
+    code2, s = run(tmp_path, objs, cwe, out="s", policy="strip")
+    assert code1 == code2 == 0
+    for n in ("trackb_cyber_meta_train.jsonl", "trackb_cyber_meta_eval.jsonl"):
+        assert (k / n).read_bytes() == (s / n).read_bytes(), n
+    mk, ms = manifest(k)["report"]["split"], manifest(s)["report"]["split"]
+    for key in ("groups", "groups_with_more_than_one_document", "largest_groups", "eval_documents", "composition"):
+        assert mk[key] == ms[key]
+    assert mk["similarity_text"].startswith("link-stripped")
+    text_k = "".join((k / f"trackb_cyber_{x}.jsonl").read_text(encoding="utf-8") for x in ("train", "eval"))
+    text_s = "".join((s / f"trackb_cyber_{x}.jsonl").read_text(encoding="utf-8") for x in ("train", "eval"))
+    assert "](https://a.test/x" in text_k and "](" not in text_s
+
+
+def test_strip_builds_are_deterministic_and_report_version_0_2_0(tmp_path):
+    objs, cwe = standard(70, 15)
+    _, s1 = run(tmp_path, objs, cwe, out="s1", policy="strip")
+    _, s2 = run(tmp_path, objs, cwe, out="s2", policy="strip")
+    for p in sorted(s1.iterdir()):
+        assert p.read_bytes() == (s2 / p.name).read_bytes()
+    assert manifest(s1)["tool"]["version"] == "0.2.0"
+
+
+def test_full_text_similarity_uses_stripped_text_on_its_own(tmp_path):
+    # judul panjang sama dengan URL berbeda; deskripsi berbeda total -> hanya kemiripan teks penuh yang menghubungkan
+    title = words("ttl", 120)
+    objs, cwe = standard(60, 10)
+    objs.append(mitre_obj(300, desc=words("dA", 8), name=linked(title, ["https://a.test/x"] * 120), ident="T3000"))
+    objs.append(mitre_obj(301, desc=words("dB", 8), name=linked(title, ["https://b.test/yyyyyy"] * 120), ident="T3001"))
+    for seed in range(1, 7):
+        code, od = run(tmp_path, objs, cwe, "--seed", str(seed), out=f"o{seed}")
+        assert code == 0
+        assert side_of(od, "T3000") == side_of(od, "T3001")
+
+
+def test_response_similarity_uses_stripped_text_on_its_own(tmp_path):
+    # respons pendek sama dengan URL berbeda; judul panjang dan berbeda total -> hanya kemiripan respons yang menghubungkan
+    objs, cwe = standard(60, 10)
+    shared = words("rsp", 8)
+    objs.append(mitre_obj(300, desc=linked(shared, ["https://a.test/x"] * 8), name=words("tA", 40), ident="T3000"))
+    objs.append(mitre_obj(301, desc=linked(shared, ["https://b.test/yyyyyy"] * 8), name=words("tB", 40), ident="T3001"))
+    for seed in range(1, 7):
+        code, od = run(tmp_path, objs, cwe, "--seed", str(seed), out=f"o{seed}")
+        assert code == 0
+        assert side_of(od, "T3000") == side_of(od, "T3001")
