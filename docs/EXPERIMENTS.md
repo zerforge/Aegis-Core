@@ -1836,3 +1836,49 @@ been run; the test builds are in `/tmp`, not in the repository.
 
 **Effect on gates.** None. The Phase 2 gate is not met; DA criteria are not marked met; the DD5 thresholds are not fixed; no
 data was accepted and no decision changed; no training.
+
+## Phase 2: independent near-duplicate check of the Track B test build, and a correction to the S2b entry (2026-12-06, owner's machine)
+
+**What was run.** `python scripts/check_neardup.py --train <train> --eval <eval> --field text` and the same with the SFT files
+and `--field response`, tool v0.1.0 (the existing tool, unchanged), n = 5 (default), on the v0.2.0 `strip` test build in
+`/tmp/trackb_v3_strip/` (its files are byte-identical to the `strip` files of the S2 entry, so the sha256 are those of that
+entry: cyber_train 81381ad5...87cdb1d3, cyber_eval 6d62b35d...74f7, sft_train 553b2bc3...0c1a, sft_eval c06b3bf4...930e). The
+tool was run from the owner's branch `docs/s2b-record`; its script is the one on `main`. Read-only; the JSON outputs were
+written to `/tmp/neardup_trackb_text.json` and `/tmp/neardup_trackb_response.json` (outside the repository) and were not
+read by the assistant; only the printed summary lines were pasted. CPU only, no network; Python version UNKNOWN.
+
+**Results (VERIFIED, printed by the tool).**
+
+| Measure (281 eval documents compared, none missing or too short) | text (D-06) | response (D-07) |
+| --- | --- | --- |
+| Best Jaccard >= 0.5, >= 0.8, >= 0.95 | 0, 0, 0 | 0, 0, 0 |
+| Eval documents with best containment >= 0.8, >= 0.95 | 0, 0 | 2, 0 |
+| Histogram of best Jaccard: no shared shingle | 36 | 61 |
+| 0.0-0.1, 0.1-0.2, 0.2-0.3 | 175, 46, 19 | 143, 41, 17 |
+| 0.3-0.4, 0.4-0.5 | 4, 1 | 15, 4 |
+| 0.5 and above | 0 | 0 |
+
+- Sums: text 36 + 175 + 46 + 19 + 4 + 1 = 281; response 61 + 143 + 41 + 17 + 15 + 4 = 281.
+
+**Correction to the S2b entry.** That entry says the train/eval assignment under `keep` and `strip` "was not compared" on
+the real data. The owner compared them afterwards: `cmp` of `trackb_cyber_meta_eval.jsonl` and `trackb_cyber_meta_train.jsonl`
+between `/tmp/trackb_v3_keep/` and `/tmp/trackb_v3_strip/` printed SPLIT SAME (VERIFIED, two files, one pair of builds). With
+builder v0.2.0 the link policy therefore changes the written text, not the split.
+
+**Reading.**
+- The existing tool, which finds pairs by a different method from the builder (an index over the eval shingles against the
+  train files, not all pairs), agrees with the builder's counts: no eval document reaches Jaccard 0.5 on the text or the
+  response. The builder reported 3 response pairs with containment >= 0.8; the tool counts eval documents, 2, and the
+  traced pairs involve 2 eval documents (G0039, G0120; G0120 appears in 2 pairs), so the numbers are consistent
+  (arithmetic from the S2 entry).
+- Highest containment is below 0.95 on both fields. The largest best-Jaccard bins below the threshold are 0.4-0.5 with 1
+  text document and 4 response documents; these are close to the 0.5 line of the grouping rule and were not examined.
+- 36 (text) and 61 (response) eval documents share no 5-gram with any train document.
+
+**Limits.** The tool and the builder share the definition of a word and of a shingle (the builder imports them from
+`check_neardup.py`), so this check tests the grouping logic and the pair search, not the definition of similarity;
+paraphrases are not detected; one build; the JSON files with the pairs were not read; the 5 documents in the 0.4-0.5 bins
+were not examined; no check against D-10 to D-12 or the public benchmarks (DA-5) was made.
+
+**Effect on gates.** None. The Phase 2 gate is not met and no DA criterion is marked met by this entry; the DD5 thresholds
+are not fixed; no data was accepted, no decision changed; no training.
