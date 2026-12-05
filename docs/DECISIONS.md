@@ -120,3 +120,31 @@ not met, no D-06 v2 data exists, and the design page stays a DRAFT as a whole. T
 ROADMAP "Training rule", the Phase 1 gate and G2 (Q6 first) are unchanged. The read-only diagnostic of step S1
 (scripts/diag_mitre_ids.py) needs no further decision; building the data (S2 onward) needs the owner to run the
 build and to answer the open items of the design page that are not listed here.
+
+## D13 Track B SFT data: link policy for the first build and the text used for similarity - ACCEPTED (2026-12-06)
+Proposal (assistant, 2026-12-05 and 2026-12-06): the DD7 item "links" of docs/DATA_DESIGN_TRACK_B.md with the measurements
+of docs/EXPERIMENTS.md (entry S1b: link anatomy; entry S2: builder test run on both policies). Owner's answer in session on
+2026-12-06: "saya setuju dengan saran kamu", given to a message that asked for (1) a yes or no on similarity computed on
+link-stripped text, (2) the link policy A, B or C with a recommendation for B, and (3) the merge of the builder PR, and
+that also stated the recommendation not to change the grouping rule. This entry records that the assistant read the answer
+as accepting those recommendations (items 1 to 3 below); the owner can correct it. Recorded answers:
+1. Link policy B for the first Track B build: `[text](target)` becomes `text` in the `trackb_` D-06 v2 files (MITRE and CWE
+   documents). It is a working choice for the first build and is revisable. Effects measured (VERIFIED, entries S1b and S2):
+   187,825 of 1,438,835 characters of the MITRE text are removed (13.05% of the ID-prefixed text; 13.19% of the S1b text), 1,568
+   of 1,824 MITRE documents change, CWE documents do not change. Not measured: the effect in tokens. Known cost (INFERRED):
+   the ID of a referenced object, present only in the link target when the link text is a name, is dropped. A loss or
+   bits-per-byte figure on this text is not comparable with the v1 text. Policy C (rewrite as `text (ID)`) is NOT decided
+   and not implemented; it needs a path-shape check first. Policy A (keep) stays an option of the builder (`--link-policy`
+   has no default and the builder never chooses for the owner).
+2. Similarity and grouping are computed on the link-stripped form of every document, whatever link policy the written files
+   follow (builder v0.2.0). The threshold and the definition do not change: word 5-gram Jaccard >= 0.5 on the document text
+   or on the response (D12 item 2).
+3. The grouping rule is not extended with containment. Eval-side containment >= 0.8 is reported in the manifest, not used to
+   group. Reason (OBSERVED in entry S2): the 3 cases under policy B are one-sentence group descriptions of 11 shingles that
+   share a template sentence with longer train documents (eval G0039, G0120; train G1021, G0061, G0127), and one shingle
+   moves containment by 0.09 at that length. Results on the eval side can be reported with and without those two documents.
+Not settled by this entry: the DD5 thresholds (the owner fixes them before any run; NOT fixed), the other DD7 hygiene
+items (code tags, email-like and IPv4-like strings, plain URLs; counts only so far), DD1, DD8 and DD9 (stay PROPOSED), and
+policy C. The acceptance criteria DA-1 to DA-12 are not marked met, no D-06 v2 data exists in the repository (the test builds
+are in `/tmp`), and the design page stays a DRAFT. This entry does not allow training: the ROADMAP "Training rule", the Phase 1
+gate and G2 (Q6 first) are unchanged.
