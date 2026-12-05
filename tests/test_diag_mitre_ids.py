@@ -195,3 +195,122 @@ def test_malformed_references_are_ignored_not_crashing():
     assert r["per_type"]["attack-pattern"]["no_attack_id"] == 1
     assert r["per_type"]["tool"]["no_attack_id"] == 1
     assert r["id_summary"]["kept_with_exactly_one_attack_id"] == 1
+
+
+# ---- v0.2.0: anatomi tautan -----------------------------------------------------------------------
+LINKS_DOC = (
+    "Intro [T1055](https://attack.mitre.org/techniques/T1055) and "
+    "[Foo](https://attack.mitre.org/software/S0001) plus [Ext](https://example.org/a/b?x=1) "
+    "rel [R](/techniques/T1) mail [M](mailto:a@b.c) empty []() "
+    "wiki [W](https://en.wikipedia.org/wiki/X_(Y)) "
+    "urltext [https://u.test/p](https://u.test/p) "
+    'spaced [S](https://s.test/q "title") plain https://plain.test/z here. ' + LONG)
+
+
+def test_link_anatomy_counts_on_a_known_document():
+    la = dm.analyse(bundle([obj("attack-pattern", "L", "T1001", desc=LINKS_DOC),
+                            obj("attack-pattern", "Plain", "T1002")]))["link_anatomy"]
+    assert la["documents"] == 2 and la["documents_with_links"] == 1 and la["links_total"] == 8
+    assert la["links_per_document"] == {"min": 0, "median": 0, "p95": 0, "max": 8}
+    assert la["hosts"]["items"] == {"attack.mitre.org": 2, "example.org": 1, "(no scheme)": 1,
+                                    "(scheme:mailto)": 1, "en.wikipedia.org": 1, "u.test": 1, "s.test": 1}
+    assert la["hosts"]["distinct"] == 7 and la["hosts"]["beyond_top"] == 0
+    assert la["paths"]["items"] == {"attack.mitre.org/techniques": 1, "attack.mitre.org/software": 1,
+                                    "example.org/a": 1, "en.wikipedia.org/wiki": 1, "u.test/p": 1,
+                                    "s.test/q": 1}
+    assert la["link_text"] == {"is_url": 1, "is_id_shape": 1, "empty_text_links": 1}
+    assert la["link_target"] == {"with_whitespace": 1, "with_open_paren": 1}
+    assert la["syntax"] == {"open_sequences_total": 9, "matched_links": 8, "unmatched_open_sequences": 1}
+    assert la["plain_urls_outside_links"]["documents"] == 1
+    assert la["plain_urls_outside_links"]["hosts"]["items"] == {"plain.test": 1}
+    b = la["strip_targets_policy_B"]
+    assert b["documents_changed"] == 1
+    assert b["documents_with_link_syntax_left"] == 1  # the empty "[]()" stays
+    assert b["documents_with_url_left"] == 1          # link text that is a URL and the plain URL stay
+
+
+def test_link_count_distribution_and_buckets():
+    counts = [0, 1, 2, 4, 12]
+    objs = [obj("attack-pattern", f"D{i}", f"T{1000 + i}",
+                desc=LONG + " ".join(f"[a](https://h{j}.test/x)" for j in range(c)))
+            for i, c in enumerate(counts)]
+    la = dm.analyse(bundle(objs))["link_anatomy"]
+    assert la["links_per_document"] == {"min": 0, "median": 2, "p95": 4, "max": 12}
+    assert la["documents_by_link_count"] == {"0": 1, "1": 1, "2": 1, "3-5": 1, "6-10": 0, "11+": 1}
+    assert la["links_total"] == sum(counts) and la["documents_with_links"] == 4
+
+
+def test_strip_policy_measures_exact_character_counts():
+    desc = "x" * 100 + " [ab](https://q.test/ccc)"
+    la = dm.analyse(bundle([obj("attack-pattern", "N", "T1001", desc=desc)]))["link_anatomy"]
+    b = la["strip_targets_policy_B"]
+    assert (b["chars_total"], b["chars_removed"], b["share_removed_percent"]) == (147, 22, 14.97)
+    assert b["documents_with_link_syntax_left"] == 0 and b["documents_with_url_left"] == 0
+
+
+def test_strip_link_targets_keeps_text_and_is_idempotent():
+    assert dm.strip_link_targets("a [b](http://x.y/z) c") == "a b c"
+    assert dm.strip_link_targets("[a](u) [](v)") == "a [](v)"
+    once = dm.strip_link_targets(LINKS_DOC)
+    assert dm.strip_link_targets(once) == once
+    assert "attack.mitre.org" not in once and "[T1055]" not in once and "T1055" in once
+
+
+@pytest.mark.parametrize("target,expected", [
+    ("https://a_b.test/x", ("(odd host)", "x")),
+    ("https://ev\x1bil.test/x", ("(odd host)", "x")),
+    ("https://ok.test/weird%20seg/x", ("ok.test", "(other)")),
+    ("https://root.test/", ("root.test", "(root)")),
+    ("https://root2.test", ("root2.test", "(root)")),
+    ("HTTPS://UP.TEST/Abc", ("up.test", "Abc")),
+    ("http://[::1", ("(unparseable)", None)),
+    ("ftp://f.test/x", ("(scheme:ftp)", None)),
+    ("mailto:a@b.c", ("(scheme:mailto)", None)),
+    ("/relative/path", ("(no scheme)", None)),
+    ("   ", ("(no scheme)", None)),
+    ('https://s.test/q "title"', ("s.test", "q")),
+])
+def test_classify_target(target, expected):
+    assert dm.classify_target(target) == expected
+
+
+def test_top_counts_limits_items_and_reports_the_rest():
+    c = dm.Counter({f"h{i}": i + 1 for i in range(25)})
+    t = dm.top_counts(c)
+    assert len(t["items"]) == 20 and t["distinct"] == 25 and t["beyond_top"] == 15
+    assert min(t["items"].values()) == 6 and max(t["items"].values()) == 25
+
+
+def test_link_anatomy_output_has_no_link_text_or_description_text(tmp_path, capsys):
+    desc = f"{LONG} [SENTINEL_LABEL](https://safe.test/p) {SENTINEL}"
+    p = write(tmp_path, bundle([obj("attack-pattern", "A", "T1001", desc=desc)]))
+    assert dm.main(["--input", str(p)]) == 0
+    out = capsys.readouterr().out
+    assert "SENTINEL_LABEL" not in out and SENTINEL not in out
+    assert json.loads(out)["link_anatomy"]["hosts"]["items"] == {"safe.test": 1}
+
+
+def test_link_anatomy_on_empty_input_is_zeroed():
+    la = dm.link_anatomy([])
+    assert la["documents"] == 0 and la["links_total"] == 0
+    assert la["links_per_document"] == {"min": 0, "median": 0, "p95": 0, "max": 0}
+    assert la["strip_targets_policy_B"]["share_removed_percent"] == 0.0
+
+
+def test_label_and_target_edge_cases():
+    desc = (LONG + " [ HTTP://U.TEST/L ](http://plain-http.test/p) [ T1055 ](https://t.test/p ) "
+            "[Z](https://z.test/q) outside http://outside.test/o and https://outside2.test/o2 end")
+    la = dm.analyse(bundle([obj("attack-pattern", "E", "T1001", desc=desc)]))["link_anatomy"]
+    assert la["plain_urls_outside_links"]["hosts"]["items"] == {"outside.test": 1, "outside2.test": 1}
+    assert la["links_total"] == 3
+    assert la["hosts"]["items"] == {"plain-http.test": 1, "t.test": 1, "z.test": 1}
+    assert la["paths"]["items"] == {"plain-http.test/p": 1, "t.test/p": 1, "z.test/q": 1}
+    assert la["link_text"]["is_url"] == 1 and la["link_text"]["is_id_shape"] == 1
+    assert la["link_target"] == {"with_whitespace": 0, "with_open_paren": 0}
+
+
+def test_p95_and_median_on_twenty_one_documents():
+    objs = [obj("attack-pattern", f"D{i}", f"T{1000 + i}",
+                desc=LONG + " ".join("[a](https://h.test/x)" for _ in range(i))) for i in range(21)]
+    la = dm.analyse(bundle(objs))["link_anatomy"]
+    assert la["links_per_document"] == {"min": 0, "median": 10, "p95": 19, "max": 20}
