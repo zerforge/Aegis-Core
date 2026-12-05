@@ -97,3 +97,26 @@ adapter. A forward/backward pass or a few steps would need a new decision. The m
 Effect on the ROADMAP "Training rule": none. No Track B training is allowed before the Phase 1 gate. The smoke
 run uses GPU hours (THREAT_MODEL R10) and downloads the base-model weights to the notebook; its result must be
 recorded in docs/EXPERIMENTS.md.
+
+## D12 Track B SFT data design: answers to the seven questions - ACCEPTED (2026-12-05)
+Proposal (assistant, 2026-12-05): docs/DATA_DESIGN_TRACK_B.md (merged the same day, PR #29), section 7, seven
+questions with a recommendation for each. Owner's answer in session on 2026-12-05: "ikuti rekomendas" (sic), given
+to a message that listed the seven recommendations in a table. This entry records that the assistant read the answer
+as accepting all seven recommendations; the owner can correct it. Recorded answers:
+1. DD2: MITRE document titles take the form "{ATT&CK ID}: {name}" (the CWE form).
+2. DD3: option A, groups of near-duplicate documents (word 5-gram Jaccard >= 0.5) move to the eval side as a whole;
+   the v1 eval set stays as a comparison-only report.
+3. DD5: arms A0 (MITRE/CWE only), A1 (A0 + contrast) and A2 (A0 + refusal + contrast), as file combinations. The
+   owner fixes the thresholds before any run. They are NOT fixed yet.
+4. DD6: English-only SFT first, with Indonesian behaviour measured on the existing Indonesian sets; a small reviewed
+   Indonesian set only if a gap is measured; machine translation deferred until G2.
+5. DD4: each unique pair is written once; no repetition inside the data files.
+6. S8: recovering the upstream MITRE commit is deferred. No network action is authorised by this entry.
+7. Naming: the new D-06 v2 files use the prefix `trackb_`; the v1 files stay unchanged.
+Not settled by this entry: DD1 (new version, never an overwrite), DD7 (content hygiene counts), DD8 (provenance
+manifest) and DD9 (evaluation freeze) were not asked as separate questions and stay PROPOSED, except where an
+answer above states the same thing (item 7 covers the file prefix of DD1). The acceptance criteria DA-1 to DA-12 are
+not met, no D-06 v2 data exists, and the design page stays a DRAFT as a whole. This entry does not allow training: the
+ROADMAP "Training rule", the Phase 1 gate and G2 (Q6 first) are unchanged. The read-only diagnostic of step S1
+(scripts/diag_mitre_ids.py) needs no further decision; building the data (S2 onward) needs the owner to run the
+build and to answer the open items of the design page that are not listed here.
