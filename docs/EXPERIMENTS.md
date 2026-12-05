@@ -1791,3 +1791,48 @@ the number of distinct pairs that strip adds over keep was not listed; no token 
 
 **Effect on gates.** None. The Phase 2 gate is not met; DD7 (link policy), the DD5 thresholds and the proposal to compute
 similarity on link-stripped text in a builder v0.2.0 are open owner items; no data was accepted, no decision changed.
+
+## Phase 2: Track B data builder v0.2.0, similarity on link-stripped text (2026-12-06, owner's machine)
+
+**What was run.** The builder of the S2 entry at version 0.2.0 (commit 00a66d3, branch `feat/similarity-on-stripped-text`,
+pushed; not yet on `main` when this entry was written): `python scripts/build_trackb_cyber_data.py --link-policy {strip,keep}
+--out-dir /tmp/trackb_v3_{strip,keep}`, same inputs and defaults as the S2 entry (seed 42, eval fraction 0.10, Jaccard 0.5,
+5-grams). Change in v0.2.0 (decision D13, item 2): the shingles for grouping and for all cross-split counts come from the
+link-stripped form of each document, whatever the link policy of the written files. CPU only, no network; outputs in `/tmp`,
+outside the repository; Python version UNKNOWN. Tests before the run (owner's output): `tests/test_build_trackb_cyber_data.py`
+68 passed; full suite 576 passed (synthetic data). Earlier the same day a second v0.1.0 `strip` build was made by mistake
+from a branch without the v0.2.0 change (the status line printed `groups=2710 policy=strip` and `groups=2714 policy=keep`,
+identical to the S2 entry); that run is recorded only as a repeat of v0.1.0.
+
+**Results (VERIFIED, printed by the tool or by `cmp`).**
+
+| Measure | v0.1.0 keep | v0.1.0 strip | v0.2.0 keep | v0.2.0 strip |
+| --- | --- | --- | --- | --- |
+| Status, documents, train / eval | OK, 2,807, 2,526 / 281 | same | same | same |
+| Groups; with more than one document | 2,714; 42 | 2,710; 46 | 2,710; 46 | 2,710; 46 |
+| Largest groups | 15, 14, 8, 6, 5 | 15, 14, 8, 6, 6 | 15, 14, 8, 6, 6 | 15, 14, 8, 6, 6 |
+| Cross-split Jaccard >= 0.5 (text, response) | 0, 0 | 0, 0 | 0, 0 | 0, 0 |
+| Cross-split eval containment >= 0.8 (text / response) | 0 / 0 | 0 / 3 | 0 / 3 | 0 / 3 |
+
+- The six files of the v0.2.0 `strip` build (cyber_train, cyber_eval, sft_train, sft_eval, meta_train, meta_eval) are
+  byte-identical to the six files of the v0.1.0 `strip` build (`cmp`: all six printed SAME), so their sha256 are the strip
+  hashes of the S2 entry. The repeated v0.1.0 `strip` build was also byte-identical to the first one (six files, `cmp`).
+- The manifests report `tool.version` 0.2.0 and `similarity_text` "link-stripped (independent of the link policy)".
+
+**Reading.**
+- With links kept, computing similarity on the stripped text moves the grouping from 2,714 groups (42 with more than one
+  document) to 2,710 (46), the numbers of the `strip` build. The only change between the two runs is the text used for the
+  shingles, so the URL tokens of the link targets were what hid those near-duplicate relations (VERIFIED as the cause of the
+  count change; which document pairs differ was not listed).
+- The 3 eval containment cases of the S2 entry now also appear under `keep` (0 before). The hypothesis recorded in the S2
+  entry (URL tokens change the shingles) is supported: the 0 under v0.1.0 `keep` was an artefact of the measurement.
+- The grouping and the cross-split counts no longer depend on the link policy (counts equal under both policies).
+  Whether the train/eval assignment itself is identical under `keep` and `strip` on the real data was not compared (a
+  synthetic test covers it).
+
+**Limits.** One run per policy per version; the sha256 of the v0.2.0 `keep` files were not pasted; nothing about the
+content of the 4 relations that changed; the independent check with `check_neardup.py` and the Track B `--dry-run` have not
+been run; the test builds are in `/tmp`, not in the repository.
+
+**Effect on gates.** None. The Phase 2 gate is not met; DA criteria are not marked met; the DD5 thresholds are not fixed; no
+data was accepted and no decision changed; no training.
