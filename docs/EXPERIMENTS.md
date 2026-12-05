@@ -1717,3 +1717,77 @@ and the 2 IPv4-like documents were not read; no token counts; nothing was writte
 
 **Effect on gates.** None. The Phase 2 gate is not met; no data was built or changed; no training. This entry does
 not change a decision.
+
+## Phase 2: Track B data builder test run, step S2 of the Track B data design (2026-12-06, owner's machine)
+
+**What was run.** `python scripts/build_trackb_cyber_data.py --link-policy {keep,strip} --out-dir /tmp/trackb_test_{keep,strip}`,
+tool v0.1.0, at commit 543b79b on the owner's branch `feat/build-trackb-cyber-data` (pushed; not yet on `main` when this
+entry was written, PR status UNKNOWN). Defaults: seed 42, eval fraction 0.10, Jaccard 0.5, word 5-grams. Inputs:
+`data/cyber_dataset/mitre_attack.json` (the file of the S1 entry, sha256 f92e8ec8...b042) and `cwe_train.jsonl` (sha256 is in
+the manifest; it was not pasted, so it is UNKNOWN in this entry). CPU only, no network, no seed other than the one above;
+Python version UNKNOWN. The outputs went to `/tmp`, outside the repository; they are test builds, NOT the official
+D-06 v2 data, and `data/cyber_dataset/` was not touched. Tests before the run (owner's output): the new
+`tests/test_build_trackb_cyber_data.py` 63 passed; full suite 571 passed (synthetic data). A second `keep` build into a
+new directory was compared with the first by `diff -r`.
+
+**Results (VERIFIED, printed by the tool or computed from its manifests).**
+
+| Measure | keep | strip |
+| --- | --- | --- |
+| Hard checks | all passed, status OK | all passed, status OK |
+| Documents | 2,807 (MITRE 1,824; CWE 983) | same |
+| Skipped objects, documents without a pair, duplicate IDs | 0, 0, 0 | 0, 0, 0 |
+| Train / eval documents | 2,526 / 281 (target 281) | same |
+| Groups; groups with more than one document; largest groups | 2,714; 42; 15, 14, 8, 6, 5 | 2,710; 46; 15, 14, 8, 6, 6 |
+| Documents without 5-gram shingles | 0 | 0 |
+| MITRE characters before / after link policy | 1,438,835 / 1,438,835 | 1,438,835 / 1,251,010 (1,568 documents changed) |
+| CWE characters before / after | 368,460 / 368,460 | 368,460 / 368,460 (0 changed) |
+| Cross-split Jaccard >= 0.5, text and response | 0, 0 | 0, 0 |
+| Cross-split Jaccard >= 0.8, text and response | 0, 0 | 0, 0 |
+| Cross-split eval containment >= 0.8, text / response | 0 / 0 | 0 / 3 |
+| Prompts: distinct = pairs, conflicts, in both splits | 2,526 and 281, 0, 0 | same |
+
+- Eval composition (the same under both policies): cwe 87, attack-pattern 67, malware 80, intrusion-set 21, tool 11,
+  course-of-action 8, campaign 7. Train: cwe 896, attack-pattern 639, malware 665, intrusion-set 157, tool 83,
+  course-of-action 36, campaign 50.
+- Excluded by the v1 filter (as in S1): 246 deprecated, 157 revoked, 3 text too short, 24,468 of types not used. The file
+  still states no ATT&CK release (no collection object); the spec versions of the kept objects are 3.2.0 (856) and 3.3.0 (968).
+- The two `keep` builds were identical (`diff -r` printed nothing and `IDENTICAL`): one pair of runs, one machine.
+- Output hashes (sha256), `keep`: cyber_train 2b88fe8c7306d95283a8f973762b7e752393661f4a8d79d267b9a40faff7fd2f; cyber_eval
+  c4545961227d4de2f537abe0415842fea2b6dce49af06471d8f0440722da503a; sft_train fd20d54f9ab2af04ecaf92b23cc3c9326fbd694327c7ffc8b1cb3799a7307ee5;
+  sft_eval 4829bc323b076db9cddc573bac43330671296eb0b421acdd7ae3dcef3f0ee996. `strip`: cyber_train
+  81381ad5c50f4b911ea2380c85023e15267e7f65acb8ff492cc0001487cdb1d3; cyber_eval 6d62b35d99ee1383232570c8ca6885765e30513e0948db883cdeeffe9b0474f7;
+  sft_train 553b2bc3a0f30e755750915934d74c2237ccfeea7a5de295e91da675d24d0c1a; sft_eval c06b3bf401b09a0e886a84e0109151459631b70974528d714284c5ec974a930e.
+
+**Checks of the output (VERIFIED, arithmetic).** 1,824 + 983 = 2,807 = 2,526 + 281. The strip removed 1,438,835 - 1,251,010
+= 187,825 characters, equal to the S1b figure for policy B. The ID-prefixed titles added 1,438,835 - 1,424,151 = 14,684
+characters to the S1b text (about 8 per document). The documents merged into multi-document groups are 2,807 - 2,714 =
+93 (keep) and 2,807 - 2,710 = 97 (strip).
+
+**Reading.**
+- The builder ran on the real files and the hard checks passed under both link policies. This is the first evidence on real
+  data for DA-2 (prompt uniqueness and disjoint prompt sets), DA-3 (no cross-split Jaccard >= 0.5, text and response; measured
+  by the builder's own code, not yet by `check_neardup.py`) and DA-4 (two identical builds, one pair of runs). No DA criterion
+  is marked MET by this entry (all stay NOT STARTED until the owner accepts a policy and the remaining parts are done:
+  DA-3 independent re-check, DA-5 contamination counts, DA-6 dry-run), and no D-06 v2 data was created in the repository.
+- Strip found 4 more multi-document groups than keep (46 versus 42) at the same Jaccard threshold. So with the links kept,
+  the URL tokens hide some near-duplicate relations (INFERRED from the counts; which pairs differ was not inspected). The
+  similarity measure therefore depends on the link policy as the code stands.
+- The 3 containment pairs under strip were traced with a read-only helper (IDs and numbers only; the helper is not in the
+  repository). They involve 2 eval documents, G0039 and G0120, whose response has 11 shingles each, and train documents
+  G1021, G0061 and G0127 (28 to 85 shingles); containment 0.818, 0.818 and 0.909, Jaccard 0.103, 0.173 and 0.345. The owner
+  printed the five documents: the two eval documents are one-sentence descriptions of the form "X is a ... threat group that
+  has been active since at least YEAR." and each train document opens with the same kind of sentence. OBSERVED: a shared
+  template sentence, not a copy of substantive content. With 11 shingles one shingle changes containment by 0.09, so the
+  0.8 line is fragile on documents this short. Containment is therefore kept as a reported number, not a grouping rule
+  (the assistant's recommendation; the owner has not decided).
+- Under keep the same containment count is 0. The cause was not tested (HYPOTHESIS: the URL tokens of the links change the
+  shingles).
+
+**Limits.** One run per policy on one file version; hashes of the test builds only, the files are not in the repository;
+the CWE input hash and the Python version are not recorded here; nothing was read per document except the five printed;
+the number of distinct pairs that strip adds over keep was not listed; no token counts; no training and no `--dry-run` of
+`train_qlora_sft.py` on these files yet (DA-6 stays NOT STARTED).
+
+**Effect on gates.** None. The Phase 2 gate is not met; DD7 (link policy), the DD5 thresholds and the proposal to compute
+similarity on link-stripped text in a builder v0.2.0 are open owner items; no data was accepted, no decision changed.
