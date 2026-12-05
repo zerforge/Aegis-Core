@@ -1,4 +1,4 @@
-"""Pembangun data siber D-06 v2 untuk Track B (v0.1.0, prototipe; docs/DATA_DESIGN_TRACK_B.md, langkah S2 sampai S5).
+"""Pembangun data siber D-06 v2 untuk Track B (v0.2.0, prototipe; docs/DATA_DESIGN_TRACK_B.md, langkah S2 sampai S5).
 
 Masukan : mitre_attack.json (bundel STIX) dan cwe_train.jsonl ({"text": "CWE-n: nama ..."}).
 Keluaran: (prefiks `trackb_` secara default; berkas v1 tidak disentuh)
@@ -13,6 +13,9 @@ Aturan (docs/DATA_DESIGN_TRACK_B.md, D12):
 - Kebijakan tautan markdown WAJIB dipilih: keep (biarkan) atau strip (buang target, simpan teks). Tidak ada default.
   Kebijakan "tulis ulang menjadi teks (ID)" belum diimplementasikan.
 - Pasangan unik, tanpa pengulangan baris. Tidak ada dokumen yang dibuang karena mirip.
+- Kemiripan dihitung pada bentuk teks yang tautan markdown-nya sudah di-strip (target dibuang, teks disimpan),
+  APAPUN kebijakan tautan yang ditulis ke berkas (v0.2.0; D13). Jadi pengelompokan dan semua hitungan lintas split
+  tidak bergantung pada --link-policy.
 - Split opsi A: dokumen yang mirip (Jaccard shingle kata >= --jaccard pada teks dokumen ATAU pada respons)
   dikelompokkan; seluruh kelompok masuk ke eval atau ke train, dipilih dengan hash berbenih dari ID terkecil
   kelompok sampai eval mencapai --eval-fraction dokumen (overshoot sebesar sisa kelompok terakhir dicatat).
@@ -37,7 +40,7 @@ import diag_mitre_ids as dm  # noqa: E402
 import format_cyber_sft as fcs  # noqa: E402
 from clean_cyber_data import clean_text  # noqa: E402
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 POLICIES = ("keep", "strip")
 CONTAINMENT_THRESHOLD = 0.8
 HIGH_JACCARD = 0.8
@@ -231,8 +234,9 @@ def plan(bundle, cwe_texts, params):
             no_pair += 1
         pairs.append(pair)
     n = params["ngram"]
-    text_sh = shingle_sets([d["text"] for d in docs], n)
-    resp_sh = shingle_sets([response_of(d["text"]) for d in docs], n)
+    sim_texts = [dm.strip_link_targets(d["text"]) for d in docs]  # bentuk netral untuk kemiripan (D13)
+    text_sh = shingle_sets(sim_texts, n)
+    resp_sh = shingle_sets([response_of(t) for t in sim_texts], n)
     groups = build_groups(docs, [text_sh, resp_sh], params["jaccard"])
     side, target, realised = assign_groups(groups, len(docs), params["eval_fraction"], params["seed"])
     cross = {"text": cross_split_stats(text_sh, side, params["jaccard"]),
@@ -273,8 +277,9 @@ def plan(bundle, cwe_texts, params):
                           "x_mitre_attack_spec_version_of_kept": dict(sorted(Counter(
                               o["x_mitre_attack_spec_version"] for o, _ in kept
                               if isinstance(o.get("x_mitre_attack_spec_version"), str)).items()))},
-        "split": {"rule": "near-duplicate groups (word shingles, Jaccard on document text or response), whole groups "
-                          "to eval by seeded hash order until the target is reached",
+        "split": {"rule": "near-duplicate groups (word shingles on link-stripped text, Jaccard on document text or "
+                          "response), whole groups to eval by seeded hash order until the target is reached",
+                  "similarity_text": "link-stripped (independent of the link policy)",
                   "seed": params["seed"], "eval_fraction": params["eval_fraction"], "target_eval_documents": target,
                   "eval_documents": realised, "train_documents": len(docs) - realised,
                   "groups": len(groups), "groups_with_more_than_one_document": sum(1 for s in sizes if s > 1),
