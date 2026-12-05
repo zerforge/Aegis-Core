@@ -1666,3 +1666,54 @@ email-like and the two IPv4-like documents were not read; the hosts of the links
 
 **Effect on gates.** None. The Phase 2 gate is not met; no data was built or changed; no training. This entry does
 not change a decision.
+
+## Phase 2: link anatomy of the MITRE documents, step S1b of the Track B data design (2026-12-05, owner's machine)
+
+**What was run.** `python scripts/diag_mitre_ids.py --input data/cyber_dataset/mitre_attack.json`, tool v0.2.0, at
+commit b1c6316 on the owner's branch `feat/diag-link-anatomy` (not yet on `main` when this entry was written).
+Read-only; no file written, no network. Output pasted by the owner and not saved to a file. Hardware: CPU only; OS:
+WSL (Kali), `.venv`; Python version UNKNOWN. Tests before the run (owner's output): `tests/test_diag_mitre_ids.py` 34
+passed; full suite 508 passed (unit tests on synthetic data). Input: the same `mitre_attack.json` as in the S1 entry
+(49,257,997 bytes, sha256 f92e8ec8b0e6f56fa310063332ba8f7524330ef51286c1b7e5315f4d2ee0b042); the S1 numbers
+(1,824 kept, one ID each) were printed again unchanged. Purpose: the DD7 item "links" of docs/DATA_DESIGN_TRACK_B.md.
+Counts are taken on the text after the citation cleaner (the "Title: ... Description: ..." string of each of the 1,824
+kept objects).
+
+**Results (VERIFIED, printed by the tool).**
+
+| Measure | Value |
+| --- | --- |
+| Markdown links (`[text](target)`) | 4,288 in 1,568 of 1,824 documents (86.0%); 256 documents have none |
+| Hosts | 1 distinct host: attack.mitre.org, 4,288 links (100%) |
+| First path segment | software 1,687; techniques 1,475; groups 928; campaigns 141; tactics 56; assets 1 |
+| Links per document | median 2, 95th percentile 6, maximum 19 (buckets 0: 256, 1: 388, 2: 498, 3-5: 552, 6-10: 129, 11+: 1) |
+| Link text | 21 links have an ID-shaped text; 0 are a URL; 0 are empty |
+| Link targets | 0 with whitespace; 0 with an opening parenthesis |
+| Syntax | 4,288 `](` sequences = 4,288 matched links; 0 unmatched |
+| Plain URLs outside links | 3 documents; hosts api.github.com, cloudidentity.googleapis.com, mydomain.com (1 each) |
+| Policy B measured (`[text](target)` becomes `text`) | 1,568 documents changed; 187,825 of 1,424,151 characters removed (13.19%); 0 documents keep link syntax; 3 keep a URL (the plain ones) |
+
+**Checks of the output (VERIFIED, arithmetic).** The buckets sum to 1,824; documents with links = 1,824 - 256 =
+1,568 = the S1 count of documents with a markdown link; the path segments sum to 4,288; 187,825 / 4,288 is about 43.8
+characters removed per link. The S1 count of 1,570 documents with a URL equals 1,568 + 3 - 1, so exactly one document
+has both a link and a plain URL (INFERRED from the counts).
+
+**Reading.**
+- On this file the link pattern is uniform: one host, no whitespace or parentheses in targets, no empty text, no
+  unmatched syntax. A deterministic rewrite of the links is therefore well defined here (it was not known before).
+- Policy B removes 13.19% of the characters of the kept documents. Its effect in tokens was not measured (URLs may
+  tokenise differently from prose), and a loss or bits-per-byte figure on B-processed text is not comparable with the
+  v1 text.
+- The link target is the only place in these descriptions where the ID of a referenced object appears when the link
+  text is a name (INFERRED: the first path segments are object types and the S1 entry showed IDs for the objects
+  themselves; the part of each path after the first segment was NOT inspected, so the path shapes, for example
+  sub-techniques and the "TA" form of tactics, are not verified). Policy B drops that ID. A variant that rewrites a link as
+  "text (ID)" would keep it, needs a path-shape check first, and would raise the number of IDs the model sees in
+  running text (a confabulated-ID risk to measure, R1). 21 links already have the ID as text.
+- The policy (keep, strip the target, rewrite with the ID, other) is NOT decided; it is the owner's DD7 item.
+
+**Limits.** One run on one file version; paths beyond the first segment, the 3 plain-URL documents, the 1 email-like
+and the 2 IPv4-like documents were not read; no token counts; nothing was written or changed.
+
+**Effect on gates.** None. The Phase 2 gate is not met; no data was built or changed; no training. This entry does
+not change a decision.
