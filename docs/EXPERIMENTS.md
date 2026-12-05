@@ -1607,3 +1607,62 @@ was not tested.
 8-bit paged optimiser on this stack, saving the adapter, the evaluation step, and anything about model quality.
 D11 does not allow a forward/backward test or training steps; those need a new decision, and training needs the
 Phase 1 gate. Kaggle GPU hours used were not recorded.
+
+## Phase 2: MITRE ATT&CK ID diagnostic, step S1 of the Track B data design (2026-12-05, owner's machine)
+
+**What was run.** `python scripts/diag_mitre_ids.py --input data/cyber_dataset/mitre_attack.json`, tool v0.1.0, at
+commit 7ad27c7 on the owner's branch `feat/diag-mitre-ids` (the tool was not yet on `main` when this entry was
+written). Read-only: no file is written and no network is used. Output pasted by the owner; it was not saved to a
+file. Hardware: CPU only. OS: WSL (Kali), `.venv`. Python version: UNKNOWN (not printed). No seed (deterministic).
+Tests before the run (owner's output): `tests/test_diag_mitre_ids.py` 13 passed; full suite 487 passed (unit tests
+on synthetic data; the tool had not run on real data before this entry).
+Input: `mitre_attack.json`, 49,257,997 bytes, sha256 f92e8ec8b0e6f56fa310063332ba8f7524330ef51286c1b7e5315f4d2ee0b042,
+equal to the hash recorded in DATA.md. Purpose: DA-1 and the assumptions of DD2 and DD7 in docs/DATA_DESIGN_TRACK_B.md.
+
+**Results (VERIFIED, printed by the tool).** The kept set uses the same filter as `clean_cyber_data.process_mitre`
+(a unit test compares them on synthetic data).
+
+| Object type | Kept | Exactly one `mitre-attack` ID | ID prefix | Shape violations |
+| --- | --- | --- | --- | --- |
+| attack-pattern | 706 | 706 | T | 0 |
+| intrusion-set | 178 | 178 | G | 0 |
+| malware | 745 | 745 | S | 0 |
+| tool | 94 | 94 | S | 0 |
+| campaign | 57 | 57 | C | 0 |
+| course-of-action | 44 | 44 | M | 0 |
+| total | 1,824 | 1,824 | | 0 |
+
+- Duplicate IDs: 0. Distinct "{ID}: {name}" titles: 1,824 of 1,824. Objects with an ID-like value from another source: none.
+- Shared names: 31 names, 64 objects. This equals the count of the 2026-11-30 diagnostic.
+- Bundle: 26,698 objects; excluded: 246 deprecated, 157 revoked, 3 text too short, 0 without description reported,
+  24,468 of types not used (21,822 relationships, 2,644 `x-mitre-*` objects, 1 identity, 1 marking definition).
+- No `x-mitre-collection` object is present, so the file does not state an ATT&CK release number. The attack spec
+  version field of the kept objects is 3.2.0 on 856 and 3.3.0 on 968; that is the spec version, not the release.
+- Documents (of the 1,824 kept, after the citation cleaner) that contain: markdown link 1,568 (86.0%); URL 1,570
+  (86.1%); `<code>` tag 186 (10.2%); email-like string 1; IPv4-like string 2; residual "(Citation" 0.
+
+**Checks of the output (VERIFIED, arithmetic).** The object types sum to 26,698; kept 1,824 + excluded (246 + 157 +
+3 + 24,468) = 26,698; the per-type kept counts sum to 1,824; the types used hold 2,230 objects, and 2,230 minus the
+1,824 kept equals 406 = 246 + 157 + 3. The v1 file holds 2,228 documents (DATA.md), so the 2-object difference to 2,230
+is not explained by the tool: it is consistent with 2 revoked or deprecated objects that have no description
+(INFERRED; the tool counts the first matching reason and cannot separate them; `process_mitre.py` requires a
+description and has no other filter).
+
+**Reading.**
+- DD2 holds on this file: every kept object has exactly one ID, IDs are unique and the ID-prefixed titles do not
+  collide. Before this run that was INFERRED from the ATT&CK convention. The prefix letters are T, G, S (malware and
+  tool), C and M.
+- Markdown links remain in 86% of the documents. This is a new measurement; DATA.md and earlier entries recorded only
+  that the citation markers were removed. The same cleaner and text were used for the v1 D-06/D-07 files, so the
+  Aegis-Sec v2 and instruct models were trained on these links (INFERRED; those files were not re-scanned here).
+  Whether a model learned to emit links or URLs was not measured. Precedent: the v1 model learned the citation
+  boilerplate (DATA.md). The link targets and their hosts were not inspected, so a policy (keep, strip the target and
+  keep the link text, other) is NOT decided; it is an OWNER item of DD7.
+- The ATT&CK release of the input is UNKNOWN (no collection object). The presence of 708 `x-mitre-detection-strategy`
+  and 1,773 `x-mitre-analytic` objects suggests a recent release (INFERRED, not checked against ATT&CK release notes).
+
+**Limits.** One run on one file; counts of documents, not of occurrences; nothing was read per document; the one
+email-like and the two IPv4-like documents were not read; the hosts of the links were not counted.
+
+**Effect on gates.** None. The Phase 2 gate is not met; no data was built or changed; no training. This entry does
+not change a decision.
