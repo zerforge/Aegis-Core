@@ -1,4 +1,9 @@
-"""Diagnostik read-only untuk mitre_attack.json (langkah S1 di docs/DATA_DESIGN_TRACK_B.md; v0.1.0).
+"""Diagnostik read-only untuk mitre_attack.json (langkah S1 di docs/DATA_DESIGN_TRACK_B.md; v0.2.0).
+
+v0.2.0 menambah "link_anatomy": host dan jalur tautan markdown, jumlah tautan per dokumen, sintaks tak
+terpasangkan, dan dampak kebijakan B (buang target, simpan teks tautan) -- hanya hitungan, hanya untuk mengukur;
+tidak ada teks hasil kebijakan yang ditulis. Host dan segmen jalur hanya dicetak bila berbentuk aman.
+
 
 Tujuan: memeriksa sebelum build D-06 v2 apakah setiap objek MITRE yang dipakai memiliki tepat satu ID
 ATT&CK, apakah ID unik, bagaimana tata letak field-nya, dan berapa banyak tautan/URL yang ada.
@@ -18,12 +23,13 @@ import re
 import sys
 from collections import Counter
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from clean_cyber_data import clean_text  # noqa: E402
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 DEFAULT_INPUT = "data/cyber_dataset/mitre_attack.json"
 # Salinan dari clean_cyber_data.process_mitre; tes memastikan hasilnya sama.
@@ -45,6 +51,117 @@ HYGIENE = {
     "email_like": re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"),
     "ipv4_like": re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b"),
 }
+
+
+LINK_RE = re.compile(r"\[([^\]\n]+)\]\(([^)\n]+)\)")
+EMPTY_TEXT_LINK_RE = re.compile(r"\[\]\([^)\n]*\)")
+LINK_OPEN_RE = re.compile(r"\]\(")
+URL_RE = re.compile(r"https?://[^\s<>\")\]]+", re.I)
+HOST_RE = re.compile(r"\A[a-z0-9.-]{1,60}\Z")
+SEGMENT_RE = re.compile(r"\A[A-Za-z0-9_.-]{1,30}\Z")
+SCHEME_RE = re.compile(r"\A[a-z0-9+.-]{1,15}\Z")
+WHITESPACE_RE = re.compile(r"\s")
+TOP_N = 20
+LINK_COUNT_BUCKETS = (("0", 0, 0), ("1", 1, 1), ("2", 2, 2), ("3-5", 3, 5), ("6-10", 6, 10), ("11+", 11, None))
+
+
+def strip_link_targets(text):
+    """Kebijakan B, hanya untuk pengukuran di sini: [teks](tujuan) -> teks."""
+    return LINK_RE.sub(r"\1", text)
+
+
+def classify_target(target):
+    """-> (kunci host atau skema, kunci jalur pertama atau None). Nilai disaring agar aman dicetak."""
+    parts = target.strip().split()
+    try:
+        u = urlsplit(parts[0] if parts else "")
+    except ValueError:
+        return "(unparseable)", None
+    if u.scheme in ("http", "https"):
+        try:
+            host = (u.hostname or "").lower()
+        except ValueError:
+            return "(unparseable)", None
+        host_key = host if HOST_RE.match(host) else "(odd host)"
+        seg = u.path.strip("/").split("/")[0] if u.path.strip("/") else ""
+        seg_key = "(root)" if not seg else (seg if SEGMENT_RE.match(seg) else "(other)")
+        return host_key, seg_key
+    if u.scheme:
+        return (f"(scheme:{u.scheme})" if SCHEME_RE.match(u.scheme) else "(scheme:odd)"), None
+    return "(no scheme)", None
+
+
+def top_counts(counter, n=TOP_N):
+    items = counter.most_common(n)
+    return {"items": dict(items), "distinct": len(counter),
+            "beyond_top": sum(counter.values()) - sum(c for _, c in items)}
+
+
+def link_anatomy(texts):
+    per_doc, hosts, paths, plain_hosts = [], Counter(), Counter(), Counter()
+    n = Counter()
+    for text in texts:
+        links = LINK_RE.findall(text)
+        per_doc.append(len(links))
+        n["links"] += len(links)
+        n["open_sequences"] += len(LINK_OPEN_RE.findall(text))
+        n["empty_text_links"] += len(EMPTY_TEXT_LINK_RE.findall(text))
+        for label, target in links:
+            host, seg = classify_target(target)
+            hosts[host] += 1
+            if seg is not None:
+                paths[f"{host}/{seg}"] += 1
+            if label.strip().lower().startswith(("http://", "https://")):
+                n["text_is_url"] += 1
+            if ID_RE.match(label.strip()):
+                n["text_is_id_shape"] += 1
+            if WHITESPACE_RE.search(target.strip()):
+                n["target_with_whitespace"] += 1
+            if "(" in target:
+                n["target_with_open_paren"] += 1
+        outside = URL_RE.findall(LINK_RE.sub("", text))
+        if outside:
+            n["docs_with_plain_url"] += 1
+            for u in outside:
+                plain_hosts[classify_target(u)[0]] += 1
+        stripped = strip_link_targets(text)
+        removed = len(text) - len(stripped)
+        n["chars_total"] += len(text)
+        n["chars_removed"] += removed
+        if removed:
+            n["docs_changed"] += 1
+        if LINK_OPEN_RE.search(stripped):
+            n["docs_link_syntax_left"] += 1
+        if URL_RE.search(stripped):
+            n["docs_url_left"] += 1
+    srt = sorted(per_doc)
+    size = len(srt)
+    buckets = {label: sum(1 for c in per_doc if c >= lo and (hi is None or c <= hi))
+               for label, lo, hi in LINK_COUNT_BUCKETS}
+    return {
+        "documents": size,
+        "documents_with_links": sum(1 for c in per_doc if c),
+        "links_total": n["links"],
+        "links_per_document": {"min": srt[0] if srt else 0, "median": srt[(size - 1) // 2] if srt else 0,
+                               "p95": srt[int(0.95 * (size - 1))] if srt else 0, "max": srt[-1] if srt else 0},
+        "documents_by_link_count": buckets,
+        "hosts": top_counts(hosts),
+        "paths": top_counts(paths),
+        "link_text": {"is_url": n["text_is_url"], "is_id_shape": n["text_is_id_shape"],
+                      "empty_text_links": n["empty_text_links"]},
+        "link_target": {"with_whitespace": n["target_with_whitespace"],
+                        "with_open_paren": n["target_with_open_paren"]},
+        "syntax": {"open_sequences_total": n["open_sequences"], "matched_links": n["links"],
+                   "unmatched_open_sequences": n["open_sequences"] - n["links"]},
+        "plain_urls_outside_links": {"documents": n["docs_with_plain_url"], "hosts": top_counts(plain_hosts)},
+        "strip_targets_policy_B": {
+            "documents_changed": n["docs_changed"], "chars_total": n["chars_total"],
+            "chars_removed": n["chars_removed"],
+            "share_removed_percent": round(100.0 * n["chars_removed"] / n["chars_total"], 2)
+            if n["chars_total"] else 0.0,
+            "documents_with_link_syntax_left": n["docs_link_syntax_left"],
+            "documents_with_url_left": n["docs_url_left"]},
+    }
 
 
 def sha256_file(path):
@@ -167,6 +284,7 @@ def analyse(bundle):
             "distinct_id_titles": len(set(titles)), "titles_checked": len(titles)},
         "shared_names": {"names": len(shared), "objects": sum(shared.values())},
         "content_hygiene_documents_with": {k: hygiene.get(k, 0) for k in HYGIENE},
+        "link_anatomy": link_anatomy([t for _, t in kept]),
     }
 
 
