@@ -2026,3 +2026,45 @@ BUILT under D14, not accepted data; the licence terms of D-03 and D-04 carry ove
 
 **Effect on gates.** None. The Phase 2 gate is not met; DA-1 to DA-12 are not marked met by this entry (DA-6: the loader part is observed, the tokenizer part is open; DA-7: whether D14
 item 1 satisfies it is for the owner to say); the DD5 thresholds are not fixed; no decision changed; no training.
+
+## Phase 2: Track B SFT data, tokenizer dry-run and CPU batch-masking check, DA-6 (2026-12-06, owner's machine)
+
+**What was run (authorised by decision D15, part 2).** (1) A new virtual environment outside the repository, created with the interpreter of the project `.venv`
+(Python 3.14.4): `~/Aegis-Core/.venv/bin/python -m venv ~/venv_dryrun`, then `pip install --only-binary=:all: --no-input "transformers==5.20.2" "tokenizers==0.23.3"`.
+(2) `scripts/train_qlora_sft.py` v0.1.2 `--dry-run --train data/cyber_dataset/trackb_cyber_sft_train.jsonl --output-dir /tmp/aegis_dryrun_unused` with
+`HF_HOME=~/venv_dryrun/hf_cache`, checked out at commit `fc12e77a3d04c7a7f897b4d8d5c6c6addbbb1404` (branch `docs/d15-dd5-dryrun`), defaults for all other arguments
+(`--max-len 1024`, no `--drop-too-long`, `--val-frac 0.05`, seed 42). (3) A read-only helper written by the assistant, `check_batch_masking_cpu.py` (not in the repository; kept in
+`~/aegis_helpers/`), run offline (`HF_HUB_OFFLINE=1`) on the train and the eval SFT file: it calls the script's own `load_pairs`, `encode_pair`, `check_rows_masking`, `pad_batch` and
+`check_batch_masking` on every row, in batches of 16 in file order and in descending length order.
+
+**Results (VERIFIED, printed by the tools and pasted into the session).**
+- Installation: `transformers` 5.20.2, `tokenizers` 0.23.3, `huggingface_hub` 2.6.0, `numpy` 2.5.5, `safetensors` 0.8.0 and their dependencies, all from wheels for Python 3.14. PyTorch is
+  not installed (the library says so; the dry-run does not need it). Downloaded from Hugging Face without a token: `config.json` (729 bytes), `tokenizer_config.json`, `vocab.json`,
+  `merges.txt`, `tokenizer.json` (revision `49e3418f...`); no model weights. `config.json` is not a tokenizer file in the wording of D15, a small deviation; the cache is in `~/venv_dryrun/hf_cache`.
+- Dry-run on the train file (exit code 0): 2,526 pairs (cwe 896, mitre 1,630), 2,526 unique instructions; 2,397 train rows + 129 validation rows = 2,526; `dropped_too_long` 0; `boundary_token_mismatches` 0;
+  special tokens `<|im_start|>` 151644, `<|im_end|>` 151645, `<|endoftext|>` 151643 (pad = 151643); on the 2,397 train rows 301,960 tokens, of which 243,553 are supervised (80.7%). The file sha256 in
+  the manifest is `553b2bc3...0c1a`, equal to the recorded one. The output directory was not created and `git status` showed only the two old untracked paths.
+- Helper (all rows, both files):
+
+| File | Rows | Tokens | Supervised | Length min / p50 / p90 / p99 / max | Rows over 1,024 | Mean tokens cwe / mitre | Batches checked (batch masking) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `trackb_cyber_sft_train.jsonl` | 2,526 | 317,387 | 255,868 (80.6%) | 29 / 76 / 278 / 526 / 925 | 0 | 79.2 / 151.2 | 316, passed |
+| `trackb_cyber_sft_eval.jsonl` | 281 | 35,163 | 28,310 (80.5%) | 33 / 74 / 297 / 538 / 620 | 0 | 69.9 / 149.9 | 36, passed |
+
+- Consistency of the two runs: 317,387 - 301,960 = 15,427 tokens (255,868 - 243,553 = 12,315 supervised) for the 129 validation rows, 119.6 tokens per row on average, in line with the file mean of
+  125.6 (INFERRED; the validation rows were not tokenized separately).
+
+**Reading.**
+- No row of either file exceeds `--max-len` 1,024; the longest row has 925 tokens (train) and 620 (eval). MITRE documents are about twice as long as CWE documents (mean 151 against 79 tokens).
+- One pass over the train file is about 317,000 tokens; the eval file is 35,163 tokens. These sizes are facts for the planning of runs, not a verdict on sufficiency.
+- The row-level masking check passed on all 2,807 rows (the script and the helper raise an error otherwise), and the batch-level check passed on the 352 CPU batches of the helper.
+
+**Limits.** The helper builds batches with `pad_batch` on the CPU; they are NOT batches of the `SFTTrainer` dataloader. The check on a real dataloader batch (`check_batch_masking` in
+`run_training`) runs only in the `--smoke` path (needs a GPU and the model, allowed before the gate by D11) and was not run on the Track B files. `boundary_token_mismatches` was computed
+for the train file only. The effect of link stripping on token counts was not measured (no `keep` build was tokenized). The tokenizer files were not checked by hash; the package versions
+were resolved by pip at installation time. Whether a test covers the three-key row form (last part of DA-6) was not examined. The helper and the dry-run output
+(`~/dryrun_trackb.json`) are not in the repository and their hashes were not recorded. One run each.
+
+**Effect on gates.** None. DA-6 is NOT marked met: observed are the loader (2,526 and 281 pairs), the dry-run on the train file without `--drop-too-long`, the row-level masking, the lengths of
+both files and the CPU batch check; open are the batch check on a real dataloader batch (the owner may accept the CPU check as sufficient, or allow a Kaggle smoke run on the Track B file under
+D11) and the three-key test. The Phase 2 gate is not met; no decision changed; no training.
