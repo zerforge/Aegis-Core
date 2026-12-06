@@ -148,3 +148,25 @@ items (code tags, email-like and IPv4-like strings, plain URLs; counts only so f
 policy C. The acceptance criteria DA-1 to DA-12 are not marked met, no D-06 v2 data exists in the repository (the test builds
 are in `/tmp`), and the design page stays a DRAFT. This entry does not allow training: the ROADMAP "Training rule", the Phase 1
 gate and G2 (Q6 first) are unchanged.
+
+## D14 Track B SFT data: content-hygiene classes, official D-06 v2 build and dry-run - ACCEPTED (2026-12-06)
+Proposal (assistant, 2026-12-06): the content-hygiene counts and the question list in the session, with the EXPERIMENTS entries
+"Track B test build rebuilt after a restart, and content-hygiene counts" (S2e) and the DA-5 entry (S2d). Owner's written answers in
+session on 2026-12-06, one per question; this entry records them (numbers are the question numbers). The assistant's own wording is
+marked as such.
+1. Hygiene classes: SETUJU to leave plain URLs (4 documents), IPv4-like strings (5), `<code>` tags (186) and the email-like string of
+   G0106 unchanged in the first build. Owner's reason: Foundation-First, do not optimise filters before seeing the baseline. Not
+   decided here: any other class, and whether to revisit after the first model outputs are measured (assistant's suggestion only).
+2. Secret scanner: YES, in the scope of DA-7 (long hex, base64, hashes, API keys). Implemented as `scripts/scan_content_hygiene.py`
+   (read-only; counts, ids and masked fragments only). A class with hits still needs a recorded owner decision before DA-7 can be met.
+3. Official D-06 v2 build: SETUJU with `--link-policy strip` and the prefix `trackb_`; the v1 files must not be touched. The output
+   directory `data/cyber_dataset/` (git-ignored) is the one in the assistant's command, which the owner did not change.
+4. DD5 thresholds: deferred until the official D-06 v2 build exists. The owner asked the assistant for a recommendation of safe
+   thresholds after the overlap numbers are seen. They are NOT fixed.
+5. DA-6: SETUJU to run `train_qlora_sft.py --dry-run` on the new SFT train file: data path, tokenizer and masking checks only, no
+   training. The dry-run loads the tokenizer of the pinned Qwen3-8B-Base revision (tokenizer files only, no model weights; this may need
+   network access to Hugging Face if they are not cached). This entry does not approve installing packages.
+Not settled by this entry: the DD5 thresholds, DD1, DD8 and DD9 (stay PROPOSED), link policy C, and the content classes not listed
+above. The acceptance criteria DA-1 to DA-12 are not marked met by this entry, the files built under item 3 are data whose hashes
+still have to be recorded in DATA.md, and the design page stays a DRAFT. This entry does not allow training: the ROADMAP
+"Training rule", the Phase 1 gate and G2 (Q6 first) are unchanged.
