@@ -2068,3 +2068,9 @@ were resolved by pip at installation time. Whether a test covers the three-key r
 **Effect on gates.** None. DA-6 is NOT marked met: observed are the loader (2,526 and 281 pairs), the dry-run on the train file without `--drop-too-long`, the row-level masking, the lengths of
 both files and the CPU batch check; open are the batch check on a real dataloader batch (the owner may accept the CPU check as sufficient, or allow a Kaggle smoke run on the Track B file under
 D11) and the three-key test. The Phase 2 gate is not met; no decision changed; no training.
+
+**Addendum (2026-12-06, after the entry above).** The key sets of the two SFT files were counted read-only on the owner's machine (VERIFIED, output pasted): `trackb_cyber_sft_train.jsonl`
+2,526 rows with exactly the keys kind, prompt, response; `trackb_cyber_sft_eval.jsonl` 281 rows with exactly the same keys. The assistant read the existing tests: `test_sft_rows_have_exact_loader_contract_and_ids_in_prompt`
+in `tests/test_build_trackb_cyber_data.py` asserts `set(row) == {"prompt", "response", "kind"}` for the builder output, and `test_load_pairs_ok_dan_menyebut_berkas_baris_saat_salah` in `tests/test_train_qlora_sft.py` covers
+the loader; both use synthetic data. This supersedes the sentence in the Limits above that the three-key form was not examined: the form is now observed on the official files. DA-6 stays NOT marked met; the batch check on a
+real dataloader batch (Kaggle `--smoke` under D11, or the owner's acceptance of the CPU check) is the open part.
