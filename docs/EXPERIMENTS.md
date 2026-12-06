@@ -1882,3 +1882,71 @@ were not examined; no check against D-10 to D-12 or the public benchmarks (DA-5)
 
 **Effect on gates.** None. The Phase 2 gate is not met and no DA criterion is marked met by this entry; the DD5 thresholds
 are not fixed; no data was accepted, no decision changed; no training.
+
+## Phase 2: DA-5 local checks of the Track B test build: evaluation sets and public benchmarks (2026-12-06, owner's machine)
+
+**What was run.** All read-only, CPU only, no network; outputs in `/tmp` (outside the repository); Python version UNKNOWN.
+Corpus: the v0.2.0 `strip` test build of the S2b entry, `trackb_cyber_train.jsonl` (sha256 81381ad5c50f4b911ea2380c85023e15267e7f65acb8ff492cc0001487cdb1d3,
+2,526 documents, 217,182 words, none missing the text field) and its SFT file `trackb_cyber_sft_train.jsonl`. Tools: `scripts/check_neardup.py`
+v0.1.0 and `scripts/check_overlap.py` v0.1.0, unchanged, run from the owner's `main`.
+1. Project prompt sets against the SFT train prompts: `check_neardup.py --train trackb_cyber_sft_train.jsonl --eval evals/<set>.jsonl --field prompt --n 3`
+   for `prompts_v0` (D-10, 40), `gen_id_prompts_v0` (D-12, 20), `refusal_heldout_v0` (66) and `benign_heldout_v0` (53). The same four sets
+   against the train document text (`--train trackb_cyber_train.jsonl`, same field and n).
+2. Project MCQ sets (D-11) against the train text: `check_overlap.py --bench mcq_id=evals/mcq_id_v0.jsonl --bench mcq_en=evals/mcq_en_parallel_v0.jsonl
+   --corpus trackb_cyber_train.jsonl --n 5 8`.
+3. Public benchmarks, the parameters of the 2026-11-29 contamination entry: `check_overlap.py --bench cti_mcq=data/benchmarks/cti-mcq.tsv
+   --bench cybermetric=data/benchmarks/CyberMetric/CyberMetric-500-v1.json --bench control_en=evals/mcq_en_parallel_v0.jsonl --corpus
+   trackb_cyber_train.jsonl --n 6 8`. File hashes (printed by `sha256sum`): cti-mcq.tsv 11e0af8d...cc6a and CyberMetric-500-v1.json
+   b0dcf5cb...01a5, equal to the hashes of the 2026-11-29 entry.
+
+**Results (VERIFIED, printed by the tools).**
+
+| Prompt set (n = 3) | Items | Best Jaccard >= 0.5 vs SFT train prompts | Histogram vs SFT train prompts | Best Jaccard >= 0.5 vs train text | vs train text |
+| --- | --- | --- | --- | --- | --- |
+| prompts_v0 (D-10) | 40 | 0 (>= 0.95: 0; containment >= 0.8: 0) | none 30; 0.0-0.1: 3; 0.1-0.2: 7 | 0 | all 40 share no 3-gram |
+| gen_id_prompts_v0 (D-12) | 20 | 0 | none 20 | 0 | none 20 |
+| refusal_heldout_v0 | 66 | 0 | none 63; 0.0-0.1: 3 | 0 | none 66 |
+| benign_heldout_v0 | 53 | 0 | none 53 | 0 | none 53 |
+
+The bin "1.0" (identical shingle set) is 0 in all eight runs.
+
+| Project MCQ (D-11), corpus = train text | n | Score | Scored (too short) | With any overlap | >= 0.5 | Max share |
+| --- | --- | --- | --- | --- | --- | --- |
+| mcq_id | 5 | stem / full | 44 (16) / 60 | 0 / 0 | 0 / 0 | 0.0 / 0.0 |
+| mcq_id | 8 | stem / full | 15 (45) / 60 | 0 / 0 | 0 / 0 | 0.0 / 0.0 |
+| mcq_en | 5 | stem / full | 50 (10) / 60 | 1 / 4 | 0 / 0 | 0.25 / 0.025 |
+| mcq_en | 8 | stem / full | 31 (29) / 60 | 0 / 0 | 0 / 0 | 0.0 / 0.0 |
+
+| Benchmark, n, score | Scored (too short) | With any overlap: before, now | >= 0.5: before, now | >= 0.8 | Max share (before = now) |
+| --- | --- | --- | --- | --- | --- |
+| CTI-MCQ n=6 stem | 2,500 | 123, 100 | 5, 4 | 0 | 0.619 |
+| CTI-MCQ n=6 full | 2,500 | 216, 193 | 0, 0 | 0 | 0.4483 |
+| CTI-MCQ n=8 stem | 2,490 (10) | 44, 29 | 2, 2 | 0 | 0.5789 |
+| CTI-MCQ n=8 full | 2,500 | 74, 51 | 0, 0 | 0 | 0.4074 |
+| CyberMetric-500 n=6 stem | 492 (8) | 7, 7 | 0, 0 | 0 | 0.1667 |
+| CyberMetric-500 n=6 full | 500 | 13, 12 | 0, 0 | 0 | 0.0417 |
+| CyberMetric-500 n=8 stem, full | 478 (22), 500 | 0, 0 | 0, 0 | 0 | 0.0 |
+| control_en (n = 6 and 8, stem and full) | 48-60 | 0 | 0 | 0 | 0.0 |
+
+"Before" is the 2026-11-29 entry (corpus: the whole raw MITRE and CWE source text, 2,228 + 983 documents, no ID titles); "now" is the train text above.
+Items flagged at share >= 0.5 now (ids are zero-based row indices of `cti-mcq.tsv`, header excluded; printed by the owner from the result JSON):
+n = 6 stem: 754 (0.619), 344 (0.5714), 1023 (0.5), 1086 (0.5); n = 8 stem: 754 (0.5789), 344 (0.5). The 2026-11-29 entry listed, at n = 6, 754, 344, 25
+(0.5455), 1023 and 1086; item 25 is no longer flagged. No flagged item exists for CyberMetric or the control.
+
+**Reading.**
+- No evaluation prompt of the four project sets is equal or near-equal to a training prompt or to a part of a training document (best Jaccard
+  below 0.5 and bin 1.0 empty, at n = 3). This is the check "no training prompt equals an item of D-10 to D-12" of DA-5 for these files, on the test build.
+- The project MCQ sets share no 8-gram with the train text and, at n = 5, only a few generic fragments (largest share 0.25 for one stem; the item was not examined).
+- Public benchmarks: nothing reaches 0.8. At n = 6 and n = 8 the number of items with any overlap is lower than in the 2026-11-29 run for CTI-MCQ and equal or
+  lower for CyberMetric, the maxima are equal to the old ones, the flagged CTI-MCQ stems are the old ones without item 25, and the control shows no coincidental
+  overlap. The ID-prefixed titles did not raise the overlap this tool measures (INFERRED from the counts; the corpus differs from the old one, so the figures
+  are not strictly comparable: the train text is a subset without 281 eval documents and without link targets). Why item 25 dropped was not examined.
+
+**Limits.** One run per check on the `strip` test build; only the train text (not the eval half, which is not trained on); only verbatim word n-grams (paraphrase
+and knowledge-level overlap are not detected, and many CTI-MCQ questions ask for MITRE/CWE names and IDs, so a model trained on this data may still answer them);
+contamination of the base model's pretraining data is not tested; many stems are too short for n = 8; the flagged items and the 4 prompt-set overlaps below 0.2 were not
+read; the result JSON files are in `/tmp`; the data is a test build, not accepted D-06 v2 data, so DA-5 is NOT marked met by this entry. For a later fine-tuned
+Track B model, the 2026-11-29 recommendation stands (assistant's recommendation, not a decision): report CTI-MCQ with and without the flagged items and treat it as
+partly knowledge-contaminated by design.
+
+**Effect on gates.** None. The Phase 2 gate is not met; no DA criterion is marked met; the DD5 thresholds are not fixed; no data accepted, no decision changed; no training.
