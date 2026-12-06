@@ -1950,3 +1950,38 @@ Track B model, the 2026-11-29 recommendation stands (assistant's recommendation,
 partly knowledge-contaminated by design.
 
 **Effect on gates.** None. The Phase 2 gate is not met; no DA criterion is marked met; the DD5 thresholds are not fixed; no data accepted, no decision changed; no training.
+
+## Phase 2: Track B test build rebuilt after a restart, and content-hygiene counts (2026-12-06, owner's machine)
+
+**What was run.** At 07:48 `/tmp` was empty: `ls -d /tmp/trackb_* /tmp/neardup_* /tmp/overlap_*` found nothing, and `uptime -s` printed 2026-12-06 07:45:41,
+after the earlier runs of the same day (VERIFIED, printed; that a restart emptied `/tmp` is INFERRED). The builder v0.2.0 (the script of `main` at 4caaff3, run from
+branch `docs/s2d-record`) was run again: `python scripts/build_trackb_cyber_data.py --link-policy strip --out-dir /tmp/trackb_v4_strip`, defaults as before; the tool
+printed `documents=2807 (mitre=1824 cwe=983) train=2526 eval=281 groups=2710 policy=strip status=OK`. CPU only, no network. Python: 3.14 (INFERRED from a traceback path
+`/usr/lib/python3.14/` seen in the same session; the minor version was not printed). The count of hygiene classes came from the helper `hygiene_ids.py` (outside the
+repository, read-only; it prints counts, document ids and fragments of at most 80 characters, not whole documents).
+
+**Results (VERIFIED, printed by `sha256sum` and by the helper).**
+- sha256 of the four files equal the `strip` hashes of the S2 entry: cyber_train 81381ad5...87cdb1d3, cyber_eval 6d62b35d...74f7, sft_train 553b2bc3...0c1a,
+  sft_eval c06b3bf4...930e. The test build is reproduced across a restart of the machine (one rebuild).
+- Content-hygiene classes in the `strip` build (documents containing the class):
+
+| Class | Documents | Where | Ids |
+| --- | --- | --- | --- |
+| `<code>` / `</code>` tag | 186 (MITRE) | train 164, eval 22 | not listed |
+| email-like string | 1 | train | G0106 (the address is not copied into this record) |
+| IPv4-like string | 5 (MITRE 2, CWE 3) | train | CWE-1327 (0.0.0.0), CWE-1389 (87.0.0.1, 127.0.0.1), CWE-647 (192.168.1.1), T1216.001 (127.0.0.1), T1552.005 (169.254.169.254) |
+| plain URL (link targets are already stripped) | 4 (MITRE 3, CWE 1) | train | CWE-647 (example.com, three variants), T1069.003 (cloudidentity.googleapis.com/v1/groups), T1216.001 (mydomain.com/folder/file.sct), T1567.001 (api.github.com) |
+| residual "(Citation" | 0 | - | - |
+
+**Checks of the output (VERIFIED, comparison with earlier counts).** The 186 `<code>` documents, the 3 MITRE plain-URL documents, the 2 MITRE IPv4-like documents and the 1
+email-like document equal the S1 and S1b counts of the same file; the 4 non-MITRE hits are new information (the S1 scan covered only MITRE). Only the `<code>` class has documents in
+the eval half.
+
+**Reading.** The hosts are reserved example names or public service endpoints; the addresses are loopback, unspecified, private, link-local or (87.0.0.1) a public-range
+address. The context sentences were NOT read by the assistant, so whether each item is an example, an indicator of compromise or something else is UNKNOWN; the email-like string
+in G0106 is the one item whose nature the assistant could not judge from the fragment. DA-7 asks for an owner decision per class; none is recorded by this entry.
+
+**Limits.** One build; only five classes were scanned (no secret-like strings, long hex or base64 values, hashes, phone numbers or file paths); fragments of the CWE-647 and
+CWE-1389 documents were limited to three per document; the test build is in `/tmp`, not accepted data.
+
+**Effect on gates.** None. The Phase 2 gate is not met; DA-7 stays NOT STARTED until the owner records a decision per class; no data accepted, no decision changed; no training.
