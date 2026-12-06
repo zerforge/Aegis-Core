@@ -1985,3 +1985,44 @@ in G0106 is the one item whose nature the assistant could not judge from the fra
 CWE-1389 documents were limited to three per document; the test build is in `/tmp`, not accepted data.
 
 **Effect on gates.** None. The Phase 2 gate is not met; DA-7 stays NOT STARTED until the owner records a decision per class; no data accepted, no decision changed; no training.
+
+## Phase 2: official D-06 v2 build of the Track B data, content-hygiene scan and loader check (2026-12-06, owner's machine)
+
+**What was run (authorised by decision D14, item 3).** On `main` at commit `781df02e723b9be53bbb526893c82f4715ef3b91` (Python 3.14.4; `git status` showed only the untracked
+`docs/rewrite-audit` and `rotation_docs.py`): `python scripts/build_trackb_cyber_data.py --link-policy strip --out-dir data/cyber_dataset` (builder v0.2.0, script sha256
+`3de425e5...958`; other arguments are the defaults: prefix `trackb_`, seed 42, eval fraction 0.10, Jaccard 0.5, 5-grams, `allow_skips` false), then
+`python scripts/scan_content_hygiene.py --dir data/cyber_dataset --out ~/hygiene_trackb_official.json` (scanner v0.1.0), then `train_qlora_sft.load_pairs` on the two SFT files.
+Before the build the owner stored the sha256 of the 12 files of `data/cyber_dataset/` that existed (the v1 files); `trackb_*` did not exist before the build.
+
+**Results (VERIFIED, printed by the tools and pasted into the session).**
+- Builder: `documents=2807 (mitre=1824 cwe=983) train=2526 eval=281 groups=2710 policy=strip status=OK`; `failed_checks` is empty and all 9 hard checks are true (ids unique, no
+  skipped objects, every document has a pair, prompts unique within and across splits, no cross-split Jaccard >= 0.5 on text or response, both splits non-empty).
+  Cross-split overlap (link-stripped text): text Jaccard >= 0.5: 0, containment >= 0.8: 0; response Jaccard >= 0.5: 0, Jaccard >= 0.8: 0, eval containment >= 0.8: 3 (the three
+  pairs traced in the S2 entry). Distinct prompts: 2,526 train, 281 eval, 0 conflicting, 0 in both splits.
+- Link policy `strip`: 1,568 MITRE documents changed (1,438,835 to 1,251,010 characters); CWE unchanged (368,460 characters).
+- Eval composition: cwe 87, mitre attack-pattern 67, malware 80, intrusion-set 21, tool 11, course-of-action 8, campaign 7 (sum 281).
+- Inputs (manifest): `mitre_attack.json` 49,257,997 bytes, sha256 `f92e8ec8...b042`; `cwe_train.jsonl` 388,414 bytes, sha256 `cf820892...464a`. Both equal the hashes recorded in
+  DATA.md on 2026-11-29 (VERIFIED by comparison). MITRE objects excluded by the v1 filter: deprecated 246, revoked 157, text too short 3 (objects of unused types: 24,468).
+  `x_mitre_attack_spec_version` of the kept MITRE objects: 3.2.0 for 856, 3.3.0 for 968. ATT&CK release: UNKNOWN (no `x-mitre-collection` object); upstream commit and CWE download
+  URL: UNKNOWN.
+- Output hashes: the four files `trackb_cyber_train`, `trackb_cyber_eval`, `trackb_cyber_sft_train`, `trackb_cyber_sft_eval` have the same sha256 as the `strip` test builds of the S2
+  and S2e entries (VERIFIED by comparison). All hashes, bytes and line counts are in DATA.md, section "Track B SFT data (D-06 v2)".
+- The v1 files are intact: `sha256sum -c` against the pre-build list printed no line other than OK.
+- Scanner (16 classes, 2,807 documents: mitre train 1,630, eval 194; cwe train 896, eval 87): hits only in the four classes of the S2e entry, with the same counts: `<code>` tag 186
+  (train 164, eval 22), IPv4-like 5, plain URL 4, email-like 1 (G0106). No hit in the other 12 classes: AWS access key, GitHub token, Slack token, private-key block, JWT-like,
+  hex strings of 32, 40, 64 and other lengths, base64-like, credential assignment. Result JSON: `~/hygiene_trackb_official.json`, sha256 `5e61a9a1...0a8`, not in the repository.
+- Loader: `load_pairs` returns 2,526 pairs for `trackb_cyber_sft_train.jsonl` and 281 for `trackb_cyber_sft_eval.jsonl`.
+- `transformers` is NOT installed in the owner's `.venv` (`ModuleNotFoundError`), so the tokenizer, masking and length part of the dry-run (DA-6) was not run. D14 does not
+  approve installing packages.
+
+**Observations not explained.** The three MITRE exclusion counts add up to 406, while the v1 file had 2,228 MITRE documents and the build keeps 1,824 (difference 404). HYPOTHESIS: two
+objects are counted in more than one category; not examined. The SFT train file is 1,637,364 bytes against 1,806,347 for `aegis_sec_v2_sft_train.jsonl`; the cause (link stripping,
+the ID-prefixed titles, or both) was not examined.
+
+**Limits.** One build, one scan, one machine. The scanner patterns are heuristic: no hit is not proof that no secret exists, and a hit is not proof of one. Only the five fragments
+of the S2 entry and the sentences of the S2e entry were read; no document was read for this entry. The `split` part of the manifest after the eval composition was cut off in the
+pasted output and was not read. No token counts and no length check against `--max-len` 1024 (the loader raises on longer rows unless `--drop-too-long`). The files are data
+BUILT under D14, not accepted data; the licence terms of D-03 and D-04 carry over (G2, not read by a qualified person). The eval SFT file must not be passed as `--train`.
+
+**Effect on gates.** None. The Phase 2 gate is not met; DA-1 to DA-12 are not marked met by this entry (DA-6: the loader part is observed, the tokenizer part is open; DA-7: whether D14
+item 1 satisfies it is for the owner to say); the DD5 thresholds are not fixed; no decision changed; no training.

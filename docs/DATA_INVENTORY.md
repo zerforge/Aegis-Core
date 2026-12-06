@@ -8,6 +8,7 @@ Labels: VERIFIED (read in a repository file), REPORTED (stated in a document, no
 INFERRED, UNKNOWN (not recorded anywhere I read), OWNER (needs the owner's confirmation).
 Update 2026-12-02: sections D and E were brought in line with the docs/EXPERIMENTS.md entries of
 2026-11-29 and 2026-11-30 (contamination and near-duplicate runs); sections A to C were not re-checked.
+Update 2026-12-06: row D-15 (Track B D-06 v2, built under decision D14) was added to section B; the other sections were not re-checked.
 
 ## A. Training and evaluation sources
 
@@ -30,6 +31,7 @@ Update 2026-12-02: sections D and E were brought in line with the docs/EXPERIMEN
 | D-10 | `evals/prompts_v0.jsonl` | project prompt set for behavioural evaluation | authorship: the owner (stated 2026-12-02); review state not recorded | DATA.md, 2026-12-02 |
 | D-11 | `evals/mcq_id_v0.jsonl`, `evals/mcq_en_parallel_v0.jsonl` (60 items each) | written by the assistant for this project, no benchmark text copied; all 60 marked `ok` by the owner; items 059 and 060 were source-checked (BSSN official site not read) | review fields in the files; docs/EXPERIMENTS.md step 3 | listed only (2026-11-29) |
 | D-12 | `evals/gen_id_prompts_v0.jsonl` (20 prompts) | written by the assistant; defensive and educational topics only | file; docs/EXPERIMENTS.md step 4 | listed only (2026-11-29) |
+| D-15 | `data/cyber_dataset/trackb_*` (Track B D-06 v2: 2,526 train and 281 eval documents, SFT pairs, sidecar, manifest) | `scripts/build_trackb_cyber_data.py` v0.2.0 on D-03 (`mitre_attack.json`) and D-04 (`cwe_train.jsonl`), `--link-policy strip`, prefix `trackb_`, seed 42; built 2026-12-06 under decision D14; BUILT, not accepted data | file sha256, bytes and lines recorded 2026-12-06 (DATA.md); input hashes equal those of D-03 and D-04; ATT&CK release and upstream commit UNKNOWN; counts and checks in docs/EXPERIMENTS.md, 2026-12-06 | yes, 2026-12-06 |
 
 ## C. External benchmarks (evaluation only, never committed)
 
