@@ -343,3 +343,30 @@ authorship and review state of `refusal_heldout_v0.jsonl` were not re-checked he
 External benchmarks (CTIBench CTI-MCQ, CC BY-NC-SA 4.0; CyberMetric-500, no licence stated) are used
 for internal evaluation only, are not stored in this repository and need the legal reading (G2).
 See docs/DATA_INVENTORY.md for the full list and the open gaps.
+
+## Track B SFT data (D-06 v2), built 2026-12-06
+
+Built on the owner's machine under decision D14 (item 3) by `scripts/build_trackb_cyber_data.py` v0.2.0 (script sha256
+`3de425e526a45a3c515689293bbdacb186864ca1c50efa0542806140edab6958`), commit `781df02e723b9be53bbb526893c82f4715ef3b91`, Python 3.14.4, with
+`--link-policy strip --out-dir data/cyber_dataset` and the defaults (prefix `trackb_`, seed 42, eval fraction 0.10, Jaccard 0.5, 5-grams, no skips allowed). Recorded from the
+`ls -l`, `wc -lc` and `sha256sum` output the owner pasted (VERIFIED: command output in the session). The hashes identify the files on the owner's machine; the time is the file
+system's modification time. The files are git-ignored. They were recorded before any training or evaluation run used them (no such run is recorded). They are BUILT data, not
+accepted data: no acceptance criterion DA-1 to DA-12 is marked met, and the v1 files above were not touched (their hashes were checked after the build).
+
+| File | Bytes | Lines | Modified | sha256 | What |
+|---|---|---|---|---|---|
+| `trackb_cyber_train.jsonl` | 1,505,757 | 2,526 | 2026-12-06 08:04 | `81381ad5c50f4b911ea2380c85023e15267e7f65acb8ff492cc0001487cdb1d3` | documents, train (field `text`) |
+| `trackb_cyber_eval.jsonl` | 164,912 | 281 | 2026-12-06 08:04 | `6d62b35d99ee1383232570c8ca6885765e30513e0948db883cdeeffe9b0474f7` | documents, eval (holdout) |
+| `trackb_cyber_sft_train.jsonl` | 1,637,364 | 2,526 | 2026-12-06 08:04 | `553b2bc3a0f30e755750915934d74c2237ccfeea7a5de295e91da675d24d0c1a` | instruction pairs, train |
+| `trackb_cyber_sft_eval.jsonl` | 180,176 | 281 | 2026-12-06 08:04 | `c06b3bf401b09a0e886a84e0109151459631b70974528d714284c5ec974a930e` | instruction pairs, eval (do not pass as `--train`) |
+| `trackb_cyber_meta_train.jsonl` | 261,576 | 2,526 | 2026-12-06 08:04 | `51b11e5f520b9c78e2f563b907605e6f3d2a5fb6265b2d7670ce7e86dcdc9bc2` | sidecar: line, id, kind, type, group, group size |
+| `trackb_cyber_meta_eval.jsonl` | 28,841 | 281 | 2026-12-06 08:04 | `a8c26f0eb3fa8890ee78adb1783186f82a4ee47c7890e6564a04722033e05e4c` | sidecar, eval |
+| `trackb_manifest.json` | 5,211 | - | 2026-12-06 08:04 | `c540c02002ebbaaa652b3b51eef380552b121488fd97a21b356d456bc026568d` | inputs, arguments, checks, tool versions, output hashes |
+
+Inputs (from the manifest): `mitre_attack.json` (D-03, 49,257,997 bytes, sha256 `f92e8ec8b0e6f56fa310063332ba8f7524330ef51286c1b7e5315f4d2ee0b042`) and `cwe_train.jsonl`
+(D-04, 388,414 bytes, sha256 `cf8208929d12ae24dbd108184d32548cb52b9ffcf64758a7f69734f2e2b8464a`); both equal the hashes recorded above on 2026-11-29. Content: 2,807 documents (MITRE
+1,824, CWE 983), MITRE titles of the form "{ATT&CK ID}: {name}", markdown link targets removed (policy `strip`: 1,568 MITRE documents changed), a group-aware split (whole groups
+of near-duplicate documents go to one side; 2,710 groups). Upstream provenance (limit): the ATT&CK release is UNKNOWN (no collection object; `x_mitre_attack_spec_version` 3.2.0 for
+856 and 3.3.0 for 968 kept objects), the upstream commit and the CWE download URL are UNKNOWN. Content left unchanged by decision D14: 186 documents with `<code>` tags, 5 with
+IPv4-like strings, 4 with plain URLs and the email-like string of G0106; the scanner found no secret-like string in the other classes (heuristic, see docs/EXPERIMENTS.md,
+2026-12-06). The terms of D-03 and D-04 carry over to these files (G2: not read by a qualified person).
