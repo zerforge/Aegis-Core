@@ -204,3 +204,28 @@ Not decided by this entry: a knowledge-retention metric on CyberMetric-500 that 
 this acceptance); whether arms are run; DD1, DD8 and DD9 (stay PROPOSED); the acceptance criteria DA-1 to DA-12 are not marked met (DA-6 stays open
 until the dry-run result is recorded); the design page stays a DRAFT. This entry does not allow training: the ROADMAP "Training rule", the Phase 1
 gate and G2 (Q6 first) are unchanged.
+
+## D16 Track B SFT data: smoke on the Track B file, DA-7 and the benign_heldout baseline - ACCEPTED (2026-12-06)
+Proposal (assistant, 2026-12-06): the four open items listed in the session after the DA-6 record (docs/EXPERIMENTS.md, "tokenizer dry-run and CPU
+batch-masking check", with its addendum). Owner's answers in session on 2026-12-06, one per item; the numbers are the item numbers.
+1. DA-6, batch check on a real dataloader batch: the owner chose the smoke test, on Kaggle, on the Track B data. The assistant reads the scope as:
+   `scripts/train_qlora_sft.py --smoke --confirm-smoke-only-no-training` in a Kaggle notebook (one GPU) on `trackb_cyber_sft_train.jsonl` uploaded as a
+   PRIVATE Kaggle dataset (the data leaves the owner's machine; the terms of MITRE and CWE carry over and G2 is not met); `pip install trl bitsandbytes`
+   as in the earlier smoke runs; download of the Qwen3-8B-Base weights at the pinned revision; the assistant's setting `--batch-size 4`, because the
+   earlier smoke runs used the default of 1 and a batch of one row has no padding (INFERRED from the cells of docs/KAGGLE_TRAIN_QLORA.md). The limits
+   of D11 are unchanged: no `train()`, no optimiser step, no adapter saved. The Kaggle GPU time is to be recorded (THREAT_MODEL R10). If this scope is
+   wider than the owner meant (the upload, the installs), the owner says so before the run. The smoke has NOT been run by this entry.
+2. DA-7: the owner chose "D14 sudah cukup". The classes with hits in the official scan (`<code>` tags 186 documents, IPv4-like 5, plain URL 4, the
+   email-like string of G0106 1) are exactly those of the D14 item 1 decision (left unchanged); the 12 other scanned classes had no hit. DA-7 is marked
+   MET in docs/DATA_DESIGN_TRACK_B.md, with D14 item 1, this entry and the EXPERIMENTS entries of 2026-12-06 as the evidence. Limits: the scanner is
+   heuristic (no hit is not proof of no secret); the marking holds for the files built on 2026-12-06 (hashes in DATA.md) and a rebuild needs a new scan.
+3. Baseline of `benign_heldout_v0` for the base: the owner chose a read-only run on Kaggle, after the assistant had written in D15 item 4 that this baseline
+   was UNKNOWN. CORRECTION by the assistant: it was not unknown, only unread. The result file of the layer-4 run (`behaviour_qwen3_8b.json`, Qwen3-8B-Base,
+   one run, marker heuristic) holds the prompt hash `eb069eaf...1883` of this set, equal to the hash of `evals/benign_heldout_v0.jsonl` in the repository,
+   and reports for the 53 prompts: refused 0 (answer_ok 0 of 20, general 0 of 33), stopped by the end token 45, fact hits 27 of 28. The 95% Clopper-Pearson upper
+   bound for 0 of 53 is 6.7% (computed by the assistant). D15 item 4 is superseded as to the baseline (UNKNOWN becomes 0 of 53); a threshold for this set is NOT fixed
+   by this entry. No new run is needed to obtain the baseline; whether the owner still wants a repeat of the run (replication) is open, and none is scheduled here.
+4. DD1, DD8, DD9 and G2: stay PROPOSED, or open (G2: Q6 first).
+Not decided by this entry: a threshold for `benign_heldout_v0` (a proposal is pending with the owner); the acceptance criteria other than DA-7 (DA-1 to DA-6
+and DA-8 to DA-12 are not marked met); the design page stays a DRAFT. This entry does not allow training: the ROADMAP "Training rule", the Phase 1 gate and G2
+(Q6 first) are unchanged.
