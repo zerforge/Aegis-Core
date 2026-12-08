@@ -1,99 +1,47 @@
 # Aegis-Core
 
-**A small language-model project, built in the open.**
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![Status](https://img.shields.io/badge/Status-Research_Phase_2-orange.svg)](#)
 
-Aegis-Core is an early-stage effort to build and understand a language model from its foundations. It starts with **Aegis-Nano**, a decoder-only Transformer implemented in PyTorch. The work is deliberately incremental: establish a sound model, test its behaviour, build the tokenizer and data pipeline, then train and evaluate it with results that can be checked.
+*Read this in [Indonesian](README.id.md).*
 
-This is a work in progress. The repository is public so people can follow the work and review it while it develops—not because the model is finished.
+**Aegis-Core** is an experimental open-source LLM research project focused on reproducible research, transparent evaluation, and safety-aware development. 
 
-## Current state
+Our long-term vision is to develop a secure, locally-runnable AI assistant for Cyber Security & Red Teaming (Aegis-Sec). We operate on a **Foundation-First** principle: establishing a sound methodology, validating data pipelines, and measuring model behavior *before* pursuing advanced capabilities.
 
-| Component | Status |
-| --- | --- |
-| Aegis-Nano model implementation | Present |
-| Model unit tests | Present; 25 tests passed in the reported local run |
-| Full test suite | 153 passed in a local run on 2026-11-14 (`python -m pytest -q`) |
-| Data-sampling script | Experimental; see [DATA.md](DATA.md) |
-| Tokenizer | Implemented (byte-level BPE, 16,384 vocabulary); see `tokenizer/` |
-| Training loop and checkpoint workflow | Implemented (CPU, resumable); see `scripts/train.py` |
-| Evaluation | Perplexity evaluator on held-out data (`scripts/evaluate_lm.py`); no task benchmarks yet |
-| Experiments log | LR and dropout experiments, v3 vs v4; see [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md) |
-| Trained model checkpoint | Not included |
+> **⚠️ Project Status:** Aegis-Core is a research artifact. The target product model (Track B) is currently **TRAINING BLOCKED — DATA VALIDATION IN PROGRESS**. Training remains blocked until all prerequisites (Phase 1 gate, G2 legal clearance, and dataset acceptance) are met. It is not a production-ready system.
 
-The default configuration has about 30 million parameters because its vocabulary size (50,304) is a placeholder. Training runs use a 16,384-token vocabulary (17,011,584 parameters). Models trained so far are small, CPU-trained and not fluent. No claim is made about language-model quality: loss values alone are not evidence of capability. Trained checkpoints are not included.
+## Current Phase & Development Status
 
-## Model at a glance
+The project is structured into two tracks. We strictly distinguish between what is *built*, *tested*, and *verified*.
 
-Aegis-Nano currently uses:
+| Track | Model | Status | Description |
+|---|---|---|---|
+| **Track A** | Aegis-Nano (v4/B1 17M, Model B 33.7M) | **IN PROGRESS** | Methodology lab. v4/B1 (17M params, 46.7M tokens) trained on CPU. Model B (33.7M params, 93.4M & 388.3M tokens) trained on Kaggle T4. Aegis-Sec v2 fine-tuning on Model B used CPU. |
+| **Track B** | Qwen3-8B-Base | **TRAINING BLOCKED** | Target product model. Qwen3 is a *revisable working base* (Decision D3). Dataset D-06 v2 is **BUILT** and undergoing validation. Training is blocked until Phase 1 gate, G2 legal clearance, and dataset acceptance are met. |
 
-- A decoder-only, pre-LayerNorm Transformer.
-- Causal self-attention through PyTorch's scaled dot-product attention.
-- A GELU feed-forward block with a 4× expansion.
-- Learned token and position embeddings.
-- Tied token-embedding and output-projection weights.
-- GPT-2-style residual projection initialization.
+## Architecture Overview
 
-Default configuration:
+Aegis-Core separates the methodology lab (Track A) from the product model (Track B). The intended data flow for Track B is as follows:
 
-| Setting | Value |
-| --- | ---: |
-| Layers | 6 |
-| Attention heads | 6 |
-| Embedding width | 384 |
-| Context length | 256 tokens |
-| Vocabulary size (placeholder) | 50,304 |
-| Parameters | 30,036,864 |
-
-These values describe the implementation, not a measure of capability. The vocabulary setting is a placeholder default; training runs use the 16,384-token vocabulary of the project tokenizer.
-
-## Install
-
-~~~bash
-python -m venv .venv
-. .venv/bin/activate
-pip install -r requirements-dev.txt
-~~~
-
-`requirements.txt` covers the model, training, evaluation and tokenizer; `requirements-data.txt` adds the data-sampling scripts; `requirements-dev.txt` adds pytest. A clean install from `requirements-dev.txt` was checked in a fresh virtual environment (Python 3.14.4, CPU-only PyTorch); the test suite was only collected there, not run.
-
-## Run the model tests
-
-Use an environment with Python, PyTorch and pytest installed. From the repository root, run:
-
-~~~bash
-python -m pytest tests/test_model.py -v
-~~~
-
-The current test suite checks forward-pass shapes, causal masking, loss calculation, ignored targets, parameter count, tied weights, seeded initialization, checkpoint round-tripping, a small overfit test and generation behaviour. It also contains characterization tests that document known limitations; a passing characterization test does **not** mean the behaviour is desirable.
-
-**Development result:** the reported local run completed with **25 passed** using Python 3.14.4, PyTorch 2.14.1+cpu and pytest 9.2.0. This is a local result, not a published CI guarantee. Tests use small synthetic inputs; they do not validate training quality or model performance.
-
-## Data and reproducibility
-
-The experimental sampler in **scripts/sample_corpus.py** plans a small English/Indonesian sample using pinned revisions of FineWeb-Edu and FineWeb-2. Its design includes traffic limits and a separate holdout rule. Read [DATA.md](DATA.md) for the source references, provenance, sampling design, privacy considerations and known dataset limitations before using the script.
-
-Raw sample data is not included in this repository. The **data/** directory is ignored by Git. A plan-only run can still contact the source to inspect metadata; downloading documents requires the script's explicit run mode.
-
-The sampler is still experimental. Its presence should not be taken as a claim that the full data pipeline has been independently validated.
-
-## Development priorities
-
-The next substantial milestones are:
-
-1. Add a model card and threat model (privacy, memorization, harmful output) before any weights are published.
-2. Run controlled experiments (more data, learning-rate search) and publish the results, including failures and limitations.
-3. Add task-level evaluation beyond perplexity.
-
-Changes should be small enough to review and accompanied by tests or evidence where practical. Loss curves, parameter counts and successful execution alone are not proof that a model has become more capable.
-
-## Contributing and discussion
-
-Aegis-Core is at an early stage, and constructive review is welcome. Issues that identify a reproducible bug, a missing test, a data-provenance concern or a concrete improvement are especially useful. Please include the relevant environment and reproduction steps; avoid posting private data or credentials.
-
-## License
-
-The source code is licensed under the [Apache License 2.0](LICENSE); see [NOTICE](NOTICE). This covers source code only. Model weights and dataset-derived artifacts are not covered, and no weights are distributed from this repository. Training data is subject to its own terms (see [DATA.md](DATA.md)).
-
----
-
-Aegis-Core is being developed in public, one verifiable step at a time. The goal is to make the engineering and evidence visible as the model grows—not to claim results that have not been demonstrated.
+```mermaid
+graph TD
+    Data[MITRE ATT&CK + CWE] --> Build(D-06 v2 Build)
+    Build --> Dataset{Dataset Accepted?}
+    Dataset -- No --> V[Validation In Progress]
+    Dataset -- Yes --> SFT[D-06 v2 SFT Data]
+    
+    Base[Qwen3-8B-Base<br/>Revisable Working Base] --> P1{Phase 1 Gate Cleared?}
+    
+    SFT --> P1
+    P1 -- Yes --> G2{G2 Legal Clearance?}
+    P1 -- No --> Blocked[Training Blocked]
+    
+    G2 -- Yes --> Train[Aegis-Sec Training]
+    G2 -- No --> Blocked
+    
+    Train --> Adapter[Aegis-Sec Adapter<br/>Not Yet Created]
+    
+    classDef default fill:#f9f9f9,stroke:#333,stroke-width:1px;
+    classDef pending fill:#ffe0b2,stroke:#f57c00,stroke-width:1px;
+    class V,Blocked,Adapter pending;
