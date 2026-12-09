@@ -10,8 +10,6 @@
 [![Status: research artifact](https://img.shields.io/badge/status-research%20artifact-orange.svg)](#project-status)
 [![Track B training: blocked](https://img.shields.io/badge/Track%20B%20training-blocked-red.svg)](#training-gates)
 
-*Read this in [Indonesian](README.id.md).*
-
 **Aegis-Core is an open research project working toward a secure, locally runnable AI assistant for defensive cyber security.** Before it claims any capability, it builds the evidence: gated development phases, evidence-labelled experiment logs, reproducible data builds and measured model behaviour.
 
 Security-focused language models are easy to announce and hard to verify. Aegis-Core publishes its results together with their limits, its failures and its open questions, so that each claim can be checked.
