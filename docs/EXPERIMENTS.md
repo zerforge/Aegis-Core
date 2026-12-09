@@ -2074,3 +2074,39 @@ D11) and the three-key test. The Phase 2 gate is not met; no decision changed; n
 in `tests/test_build_trackb_cyber_data.py` asserts `set(row) == {"prompt", "response", "kind"}` for the builder output, and `test_load_pairs_ok_dan_menyebut_berkas_baris_saat_salah` in `tests/test_train_qlora_sft.py` covers
 the loader; both use synthetic data. This supersedes the sentence in the Limits above that the three-key form was not examined: the form is now observed on the official files. DA-6 stays NOT marked met; the batch check on a
 real dataloader batch (Kaggle `--smoke` under D11, or the owner's acceptance of the CPU check) is the open part.
+
+## Phase 2: Track B SFT data, smoke test on Kaggle and tokenizer dry-run of the eval file, DA-6 (2026-12-07 and 2026-12-09)
+
+**What was run.** (1) The smoke test of decision D16 item 1 in a Kaggle notebook on 2026-12-07 (two Tesla T4 visible, one used): the arguments recorded in the manifest are
+`train_qlora_sft.py` v0.1.2 `--smoke --confirm-smoke-only-no-training --batch-size 4 --train /kaggle/input/datasets/fkrr035/aegis-trackb-sft-train/trackb_cyber_sft_train.jsonl --output-dir /kaggle/working/aegis-trackb-smoke`
+(the text of the cell was not pasted); the data are a PRIVATE Kaggle dataset with only this file, and `sha256sum` in the notebook printed `553b2bc3a0f30e755750915934d74c2237ccfeea7a5de295e91da675d24d0c1a`.
+`pip install trl bitsandbytes` was run first, without `-U`. (2) On 2026-12-09, on the owner's machine, `--dry-run` of the same script on `data/cyber_dataset/trackb_cyber_sft_eval.jsonl`
+(offline, `HF_HUB_OFFLINE=1`, venv `~/venv_dryrun`). The eval file is outside the literal scope of D15, which named the train file only; the owner ran the command the assistant had asked about,
+and no decision records an explicit yes. The file is read and measured, never used to train.
+
+**Code identity of the smoke run.** The `git clone` cell failed in the notebook (`destination path 'Aegis-Core' already exists`), so the smoke ran from the folder that already existed and `git log` was not printed.
+The manifest records `git_head` `5a998f2abfff350c03aa9d63edd7e5e41d190b8f`. On the owner's machine, after `git fetch`: `git cat-file -t` says commit, `git log` says it is "Merge pull request #48 from
+zerforge/docs/d16-smoke-da7", and `git rev-parse origin/main` is the same hash (VERIFIED). So the commit is the head of `main` on 2026-12-09, and `main` has not moved since. NOT checked: whether the working tree
+of the notebook folder had uncommitted changes (UNKNOWN), and whether the cell used the prefix `CUDA_VISIBLE_DEVICES=0` (not stated; v0.1.2 limits itself to one GPU, which was not tested on Kaggle without the prefix).
+
+**Results (VERIFIED, printed by the tools and pasted into the session).**
+- Smoke (manifest and output): 2,526 pairs (cwe 896, mitre 1,630), 2,397 train rows + 129 validation rows, `dropped_too_long` 0, `boundary_token_mismatches` 0, special tokens 151644, 151645, 151643 (pad 151643),
+  301,960 tokens of which 243,553 supervised (identical to the local dry-run of the train file). Model Qwen3-8B-Base at revision `49e3418f...`: 16.4 GB downloaded in 1 min 16 s, 399 weights loaded in 37 s;
+  trainable parameters 43,646,976 of 4,761,498,624 counted (the same as in the Track A smoke); output line "pemeriksaan masking pada batch nyata: LULUS", manifest `batch_masking_check: passed`;
+  `train_called` false, `optimizer_steps` 0; `sft_config_dropped_fields` empty; `cuda_max_memory_allocated_gib` 5.83 (the same as the Track A smoke; it is measured after loading, before any forward pass, so it says
+  nothing about training memory). Versions: Python 3.13.16, torch 2.11.0+cu130, transformers 5.20.2, trl 1.19.0, peft 0.21.2, bitsandbytes 0.50.2, accelerate 1.15.0, datasets 4.8.5. The Hugging Face requests were unauthenticated.
+- The manifest's `steps_per_epoch` 38, `total_steps` 114 and `warmup_steps` 3 follow from the smoke's batch of 4 times accumulation of 16 (ceil(2397 / 64) = 38). They are NOT a training plan.
+- Eval dry-run (exit code 0): 281 pairs (cwe 87, mitre 194), 281 unique instructions, 264 train rows + 17 validation rows (the 5% split inside the dry-run, meaningless for an eval file), `dropped_too_long` 0,
+  `boundary_token_mismatches` 0, the same special token ids; 33,123 tokens on the 264 rows, of which 26,708 supervised. The file sha256 in the manifest is `c06b3bf401b09a0e886a84e0109151459631b70974528d714284c5ec974a930e`, equal to the recorded one.
+  `git_head` printed by this local run: `1f0c074d23ae82da249a46e48f6fc351bd04e4cc` (the commit checked out locally, not identified as `main`). The output directory was not created.
+- Consistency with the CPU helper (earlier entry): 35,163 - 33,123 = 2,040 tokens for the 17 validation rows (120 per row), in line with the file mean of 125 (INFERRED).
+
+**Reading.** On the real GPU path the Track B train file loads, tokenizes, builds a trainer with the project's collator and passes the batch masking check, without a forward pass. The batch had 4 rows drawn by the
+trainer's dataloader; with row lengths from 29 to 925 tokens, padding was almost certainly present, but the output does not say so (INFERRED). Together with the earlier entries, every part of the DA-6 text now
+has recorded evidence: `load_pairs` on both files; `--dry-run` on both files with 0 rows over `--max-len` and no `--drop-too-long`; the batch masking check on a real batch; the three-key form (test and files).
+
+**Limits.** One smoke run, one batch of 4 rows checked on the GPU; the other rows were checked by the row-level check and the CPU batch check only. Nothing about forward and backward passes, fp16 stability
+(finite loss), memory during training, the 8-bit paged optimiser or saving the adapter was tested: decision D11 allows none of these, and training needs the Phase 1 gate. The GPU time of the session was not
+stated (UNKNOWN; THREAT_MODEL R10). The notebook code state is identified by `git_head` only (see above).
+
+**Effect on gates.** None by itself. DA-6 is NOT marked met by this entry; it is the owner's to mark. DA-7 is marked MET per D16 (unchanged). The Phase 1 and Phase 2 gates are not met; no decision changed; no training.
