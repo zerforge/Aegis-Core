@@ -6,7 +6,7 @@
 
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![Python 3.14.4 tested](https://img.shields.io/badge/python-3.14.4%20tested-3776AB.svg)](requirements.txt)
-[![Tests: 616 passed locally](https://img.shields.io/badge/tests-616%20passed%20(local%20run%2C%202026--12--06)-brightgreen.svg)](tests)
+[![Tests](https://github.com/zerforge/Aegis-Core/actions/workflows/tests.yml/badge.svg)](https://github.com/zerforge/Aegis-Core/actions/workflows/tests.yml)
 [![Status: research artifact](https://img.shields.io/badge/status-research%20artifact-orange.svg)](#project-status)
 [![Track B training: blocked](https://img.shields.io/badge/Track%20B%20training-blocked-red.svg)](#training-gates)
 
@@ -71,7 +71,7 @@ python -m pytest tests/test_model.py -q
 This installs the CPU-only PyTorch build pinned in [requirements.txt](requirements.txt) and runs the Aegis-Nano model tests on small synthetic inputs. Run the whole suite with `python -m pytest -q`.
 
 > [!NOTE]
-> The full suite passed 616 tests in the maintainer's environment on 2026-12-06, with the local `data/` directory present. A run from a fresh clone without local data has not been verified yet, and no continuous integration is configured. Test counts and results are local, not published guarantees.
+> GitHub Actions runs the full suite (`python -m pytest -q`) on a clean checkout, without the local `data/` directory, using Python 3.14.4 and the pinned requirements. The first run, on 2026-12-10, passed 616 tests. CI covers unit tests on small synthetic inputs only: it does not load model weights, use a GPU or read the real training data, and a passing run says nothing about model quality or the data gates. Test counts quoted elsewhere in the documentation are dated runs, not guarantees.
 
 The data pipelines need source files that are not in this repository (`data/` is ignored by Git). [DATA.md](DATA.md) explains where each source comes from, how it is pinned and which terms apply. The Track B build and the tokenizer dry run shown above are described in [docs/DATA_DESIGN_TRACK_B.md](docs/DATA_DESIGN_TRACK_B.md) and [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md).
 

@@ -2147,3 +2147,21 @@ synthetic data only before the run. Both observations are the ones listed under 
 
 **Effect on gates.** None. No data file, decision, gate or criterion changed; the D-06 v2 files are not modified. The earlier entries stay as written; this entry answers their open observations. The Phase 1 and
 Phase 2 gates are not met; G2 is open; no training.
+
+## Phase 2: first run of the CI workflow on GitHub Actions, D18 (2026-12-10)
+
+**What was run.** The workflow `tests` of decision D18 (`.github/workflows/tests.yml`: Ubuntu 24.04 runner, Python 3.14.4, `pip install -r requirements-dev.txt`, `python -m pytest -q`) on GitHub's
+servers, triggered by the push to `main` that followed the merge of PR #54 (merge commit `e8bcec1`, VERIFIED from a screenshot of the PR page, which showed 0 checks on the PR itself because it was merged
+within a minute). That the run belongs to `e8bcec1` is INFERRED; the run page, its id and its printed versions were not pasted.
+
+**Result (OBSERVED; reported by the maintainer in the session, the assistant did not see the run page).** The run finished green. Total duration 1 min 1 s; the step "Run the test suite" 9.05 s; 616 tests passed.
+
+**Reading.** The three unknowns listed in D18 item 4 are answered for this one run: Python 3.14.4 was available on the runner; the pinned `torch==2.14.1+cpu` installed from the extra index; and the suite
+passed on a clean checkout, where the git-ignored `data/` directory does not exist. The count 616 equals the count of the maintainer's local run of 2026-12-06 (a different machine and no tests added in between, as far as
+the assistant knows; the two runs were not compared test by test). So the README statement that a run from a fresh clone was unverified is replaced by the workflow badge and a note, in the same change.
+
+**Limits.** One run, one operating system, one Python version. The tests are unit tests on small synthetic inputs: nothing in CI loads model weights, uses a GPU, reads the real Track A or Track B data, or tests
+the Kaggle path. Flaky tests were not looked for (one run). A green run is not evidence of model quality or of the data gates. D18 and its text are unchanged; this entry answers its unknowns. The README quick start
+(`pytest tests/test_model.py`) is a subset of what CI ran, and the fresh-clone behaviour of the data scripts is not covered.
+
+**Effect on gates.** None. The Phase 1 and Phase 2 gates are not met; G2 is open; no training.
