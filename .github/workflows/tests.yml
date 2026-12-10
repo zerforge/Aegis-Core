@@ -1,0 +1,46 @@
+# Test suite on GitHub-hosted runners (decision D18 in docs/DECISIONS.md).
+# Scope: unit tests only. No secrets, no model weights, no training, no local data/ (git-ignored).
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Read-only token. Do not switch to pull_request_target: it would run untrusted code with secrets.
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pytest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      HF_HUB_OFFLINE: "1"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.14.4 (the version the project is tested with)
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.14.4"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Print versions
+        run: python -c "import sys, torch, numpy, tokenizers; print(sys.version); print('torch', torch.__version__); print('numpy', numpy.__version__); print('tokenizers', tokenizers.__version__)"
+
+      - name: Run the test suite
+        run: python -m pytest -q
