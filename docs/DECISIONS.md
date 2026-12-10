@@ -255,3 +255,22 @@ given as explicit choices to two questions: (1) DA-6: "Ya, tandai MET"; (2) beni
 Not decided by this entry: DD1, DD8 and DD9 (stay PROPOSED); G2 (open, Q6 first); the acceptance criteria other than DA-6 and DA-7 (DA-1 to DA-5 and
 DA-8 to DA-12 are not marked met by this entry); the design page stays a DRAFT. This entry does not allow training: the ROADMAP "Training rule", the
 Phase 1 gate, the Phase 2 gate and G2 are unchanged.
+
+## D18 Continuous integration: a GitHub Actions workflow for the test suite - ACCEPTED (2026-12-10)
+Proposal (assistant, 2026-12-10): item 2 of the plan after the README, offered in the session messages of 2026-12-09 and 2026-12-10. Owner's answer in session on 2026-12-10: "ya", to the question
+whether to add the GitHub Actions CI described in the proposal. This entry records the scope as the assistant reads it.
+1. Scope: one workflow file, `.github/workflows/tests.yml`, triggered by pull requests, pushes to `main` and manual dispatch. One job on a GitHub-hosted `ubuntu-24.04` runner with Python 3.14.4 (the
+   version the project is tested with), `pip install -r requirements-dev.txt` and `python -m pytest -q`. The installs from PyPI and from the PyTorch CPU index (as in `requirements.txt`) happen on
+   GitHub's runner, not on the owner's machine. The job has a 30-minute timeout.
+2. Boundaries: `permissions: contents: read`; no secrets; no `pull_request_target`; `persist-credentials: false` on the checkout; `HF_HUB_OFFLINE=1`; no `data/` (git-ignored, so absent on the
+   runner), no model weights, no data upload, no training, no GPU. The workflow does not use the owner's Kaggle or Hugging Face accounts.
+3. Actions are referenced by version tag, `actions/checkout@v7.0.1` and `actions/setup-python@v7.1.0` (the newest releases on the GitHub releases pages, read by the assistant on 2026-12-10 from stored copies
+   dated 2026-11-05 and 2026-11-10). They are NOT pinned by commit SHA, because the assistant could not verify SHAs from this session. SHA pinning or Dependabot updates for the actions is a possible
+   hardening step and is the owner's decision.
+4. Evidence status: UNVERIFIED until the first run on GitHub. Known unknowns: whether Python 3.14.4 is available on the runner (the python-versions releases page that the assistant could read
+   showed 3.14.9 and 3.14.10 on its first page only); whether the whole suite passes without the owner's local `data/` (a grep of `tests/` showed `data/` only under `tmp_path` or as fake repository paths in the first
+   matching lines of each of nine files; the rest of those files was not read, so this only suggests the suite is self-contained; INFERRED, not run); whether the install of `torch==2.14.1+cpu` from the extra index works on the runner. The count 616 in the README is the
+   owner's local run of 2026-12-06 with local data present and is not a CI result.
+5. If the first run fails, the assistant reports the exact error and proposes a fix; a failing test is not skipped or removed to make CI green, and a skip needs a recorded reason and the owner's answer.
+Not decided by this entry: branch protection or a required status check (a setting on GitHub, the owner's); the README badge (the static tests badge is replaced by the workflow badge only after a first
+green run, in a separate change); CI for scripts that need a GPU or the model weights (not planned; D11 and the Phase 1 gate are unchanged). This entry allows no training.
