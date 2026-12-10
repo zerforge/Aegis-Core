@@ -26,7 +26,7 @@ Each phase ends only when its gate is met with recorded evidence.
 |---|-------|---------------------------------------------|--------|
 | 0 | Governance foundation | ROADMAP, DECISIONS, updated THREAT_MODEL merged; owner answers D1-D6 | IN PROGRESS |
 | 1 | Evaluation and base choice | Fixed eval suite (6 layers) runs end to end; bake-off report; licence of chosen base read | IN PROGRESS (bake-off: bits per byte, English MCQ, parallel Indonesian/English MCQ and Indonesian generation, confabulation and refusal baselines done; MCQ is at ceiling; generation review was not blind; D3 accepted 2026-11-30 as a revisable working base; G2 licence reading pending) |
-| 2 | Data and licences | Each source audited per S2/DATA.md; train/eval split, near-dup and contamination check | IN PROGRESS (inventory in docs/DATA_INVENTORY.md; MITRE/CWE file hashes recorded; near-dup check run on D-06 and D-07 only; one verbatim benchmark-contamination run; owner answers on D-09 and D-10 recorded 2026-12-02; gate not met) |
+| 2 | Data and licences | Each source audited per S2/DATA.md; train/eval split, near-dup and contamination check | IN PROGRESS (inventory in docs/DATA_INVENTORY.md; MITRE/CWE file hashes recorded; near-dup check run on D-06 and D-07 only; one verbatim benchmark-contamination run; owner answers on D-09 and D-10 recorded 2026-12-02; update 2026-12-10: the Track B SFT data (D-06 v2) was built on 2026-12-06 with a group-aware near-duplicate split, an independent near-duplicate re-check, local contamination counts and a content-hygiene scan, and DA-6 and DA-7 of docs/DATA_DESIGN_TRACK_B.md are marked met (D16, D17); the other DA criteria are not marked met; gate not met) |
 | 3 | Domain adaptation | LoRA/SFT first; CPT only if a gap is measured; results vs base | NOT STARTED |
 | 4 | Instruction and safety tuning | S4(b) refusal set measured, failures recorded | NOT STARTED |
 | 5 | Isolated capability tests | Isolated range only; written authorisation; no external targets | NOT STARTED |
@@ -94,10 +94,10 @@ measured in Phase 1.
 ## Training rule
 
 No training run for Track B before the Phase 1 gate. Track A SFT code is on main
-(merged from `fase0-sft` and later branches; 348 tests passed on main on 2026-12-01, owner's pytest output).
+(merged from `fase0-sft` and later branches; 348 tests passed on main on 2026-12-01, owner's pytest output; 616 passed in the owner's local run of 2026-12-06 and in the first GitHub Actions run of 2026-12-10, see docs/EXPERIMENTS.md).
 Runs recorded in docs/EXPERIMENTS.md: SFT with response-only loss, a fixed behavioural
 suite, and a refusal/over-refusal experiment. These validate the method on a 33.7M model;
 they do not show capability and say nothing about 7-8B models.
 A gated QLoRA script for Track B exists as preparation (scripts/train_qlora_sft.py, docs/KAGGLE_TRAIN_QLORA.md,
-added 2026-12-03). It refuses to train without an explicit owner flag, has not been run on a GPU, and does not
+added 2026-12-03). It refuses to train without an explicit owner flag, has been run on a GPU only in the load-only `--smoke` mode (Kaggle; the last run, on the Track B SFT file, on 2026-12-07; it never trains, see docs/EXPERIMENTS.md), and does not
 change this rule. D11 (2026-12-03) allows one load-only `--smoke` run before the gate: it never trains.
