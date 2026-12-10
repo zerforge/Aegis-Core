@@ -2110,3 +2110,40 @@ has recorded evidence: `load_pairs` on both files; `--dry-run` on both files wit
 stated (UNKNOWN; THREAT_MODEL R10). The notebook code state is identified by `git_head` only (see above).
 
 **Effect on gates.** None by itself. DA-6 is NOT marked met by this entry; it is the owner's to mark. DA-7 is marked MET per D16 (unchanged). The Phase 1 and Phase 2 gates are not met; no decision changed; no training.
+
+## Phase 2: Track B SFT data, closing two unexplained observations of the official build (2026-12-10, owner's machine)
+
+**What was run.** Two read-only helper scripts, kept outside the repository in `~/aegis_helpers/` (not versioned; sha256 of the files as the assistant delivered them: `check_mitre_counts.py`
+`ce500f43060374dbb2522a7f307438f442999703d51261da302f295c9036eecf`, `compare_sft_files.py` `0905dcea7999c505a948f463c99f3b81d3bb5fe45dc2e2e775af9af6fe6544ed`; the owner's copies were not hashed), run with
+`python -I` in the project `.venv`: (1) `check_mitre_counts.py --repo . --bundle data/cyber_dataset/mitre_attack.json` (it imports `scripts/diag_mitre_ids.py` from the working tree, recomputes the exclusion counts by
+an independent first-match recount, and counts empty descriptions per status); (2) `compare_sft_files.py` on `aegis_sec_v2_sft_train.jsonl` and `trackb_cyber_sft_train.jsonl` (rows, bytes, characters per row and per kind).
+Nothing was written. The repository commit of the run was not printed (INFERRED: `main` at `c81aed3`, fast-forwarded on the same day; the working tree state is UNKNOWN). The helpers were tested by the assistant on
+synthetic data only before the run. Both observations are the ones listed under "Observations not explained" in the entry of 2026-12-06 (official build).
+
+**Results (VERIFIED, printed by the tools and pasted into the session).**
+- Bundle: 26,698 objects; 2,230 of the used types: 1,827 active, 246 deprecated, 157 revoked. `select_objects`: kept 1,824; excluded deprecated 246, revoked 157, text too short 3, types not used 24,468.
+  The sum of the exclusions of used types is 406, and 406 = 2,230 - 1,824 (flag `check_sum_equals_used_minus_kept` true). The independent first-match recount equals `select_objects` for revoked,
+  deprecated and no-description (flag true).
+- Empty description among the used types: 2 objects, both revoked intrusion sets (`intrusion-set--68ba94ab-78b8-43e7-83e2-aed3466882c6`, APT34; `intrusion-set--9559ecaf-2e75-48a7-aee8-9974020bc772`, MONSOON). The count
+  of used-type objects with a description is 2,228 (`if_v1_took_all_used_with_description`).
+- SFT train files: both 2,526 rows, keys `kind`, `prompt`, `response` only. `aegis_sec_v2_sft_train.jsonl`: 1,806,347 bytes, 715.1 bytes per row, kinds cwe 883 and mitre 1,643, mean characters per row
+  (prompt + response) cwe 369.6, mitre 818.5, prompt mean 72.2, response mean 589.4. `trackb_cyber_sft_train.jsonl`: 1,637,364 bytes, 648.2 bytes per row, cwe 896 and mitre 1,630, cwe 379.3, mitre 713.1,
+  prompt mean 77.3, response mean 517.4.
+
+**Reading.**
+1. Observation 1 (406 against 404). The hypothesis of double counting is REJECTED: `select_objects` assigns each object to the first matching reason and continues (read in `scripts/diag_mitre_ids.py`), and the
+   recount agrees. The two numbers answer different questions. 406 is what the build excludes from the 2,230 objects of the used types. 404 is 2,228 (the v1 file, per DATA.md) minus 1,824. The v1 count
+   equals the number of used-type objects that have a description (VERIFIED arithmetic). The two objects without a description are the revoked APT34 and MONSOON, which the build counts under "revoked" because
+   revoked is tested first, so 404 = 406 - 2. That the v1 file was built as "all used types with a description, without the revoked, deprecated and minimum-length filters" is INFERRED (the numbers agree;
+   the v1 build was not re-run or inspected). The docstring of `diag_mitre_ids.py` says the set equals that of the current `process_mitre`, which does filter revoked and deprecated; so 2,228 most likely belongs to
+   the unfiltered raw-text corpus of the earlier entries (the "2,228 + 983" of the 2026-11-29 corpus) and not to the filtered SFT set (INFERRED, not checked against DATA.md in this entry).
+2. Observation 2 (file size). Both files have 2,526 rows, so the difference is size per row, not row count: bytes per row fall by 9.4%. MITRE rows fall from 818.5 to 713.1 characters on average (-12.9%), CWE rows
+   rise from 369.6 to 379.3 (+2.6%); the mean response falls by 12.2% and the mean prompt rises by 5.1 characters. The link policy measured in the entry of S1b removes 13.19% of the characters of the 1,824 MITRE
+   documents (187,825 of 1,424,151), the same magnitude as the MITRE fall; the ID-prefixed titles are consistent with the longer prompts. The different kind split (883/1,643 against 896/1,630)
+   accounts for about 2.3 characters of the 661.6 mean per row (0.35%; derived by the assistant from the means above). So link stripping is the likely main cause (INFERRED: magnitudes agree; not shown row
+   by row, and the v1 split method was not examined).
+
+**Limits.** One run on one machine, aggregates only; no row was read. The v1 build was not inspected. The explanation of the two sizes is by arithmetic agreement, not by a per-row comparison.
+
+**Effect on gates.** None. No data file, decision, gate or criterion changed; the D-06 v2 files are not modified. The earlier entries stay as written; this entry answers their open observations. The Phase 1 and
+Phase 2 gates are not met; G2 is open; no training.
