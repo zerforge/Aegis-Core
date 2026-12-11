@@ -274,3 +274,31 @@ whether to add the GitHub Actions CI described in the proposal. This entry recor
 5. If the first run fails, the assistant reports the exact error and proposes a fix; a failing test is not skipped or removed to make CI green, and a skip needs a recorded reason and the owner's answer.
 Not decided by this entry: branch protection or a required status check (a setting on GitHub, the owner's); the README badge (the static tests badge is replaced by the workflow badge only after a first
 green run, in a separate change); CI for scripts that need a GPU or the model weights (not planned; D11 and the Phase 1 gate are unchanged). This entry allows no training.
+
+## D19 Track B SFT data: DA-1 to DA-5 marked met - ACCEPTED (2026-12-11)
+Proposal (assistant, 2026-12-10): a table of the recorded evidence per acceptance criterion of docs/DATA_DESIGN_TRACK_B.md, given in the session, with a usable-or-not reading per criterion. Owner's answers in
+session on 2026-12-11: (1) DA-1 to DA-5: "Saya MENYETUJUI" (approved); (3) DA-8 and DA-9: "Ya" to preparing read-only checks; (4) DA-10, DA-11 and DA-12 stay open (DA-11 waits for DD9, DA-12 for the
+definition of the arms). The condition on DA-5 below was part of the proposal; the assistant reads the approval as including it and the owner can correct that.
+1. DA-1 MET. S1 diagnostic on `mitre_attack.json` (sha256 f92e8ec8...b042): 1,824 of 1,824 kept objects have exactly one ATT&CK ID, 0 duplicate IDs, 0 shape violations (entry of 2026-12-05). Official build
+   (entry of 2026-12-06): the hard checks "ids unique" and "no skipped objects" are true. The ATT&CK release is UNKNOWN (no collection object) and is not part of the criterion.
+2. DA-2 MET. Official build: 2,526 distinct prompts in train, 281 in eval, 0 conflicting, 0 in both splits (entry of 2026-12-06). One build, printed by the builder's own check.
+3. DA-3 MET. Builder hard checks on the official build: 0 cross-split pairs at Jaccard >= 0.5 on text or response; the 3 response pairs with eval containment >= 0.8 involve 2 eval documents, were traced
+   (entry S2) and do not reach Jaccard 0.5. Independent re-check with `check_neardup.py` on the test build whose four files have the same sha256 as the official ones: best Jaccard 0.5 or above: 0 on text and on
+   response (entry of 2026-12-06). Limits: literal word 5-grams only; the tool and the builder share the definition of a shingle; paraphrase leakage is not covered, as the criterion states.
+4. DA-4 MET. Two `keep` builds identical (entry S2); the `strip` builds of entries S2, S2e and the official build have the same sha256 for the four data files (official-build entry). One machine.
+5. DA-5 MET, with a reporting condition. Entry of 2026-12-06 (DA-5 local checks, on the test build whose train files are byte-identical to the official ones): none of the four project prompt sets
+   (prompts_v0, gen_id_prompts_v0, refusal_heldout_v0, benign_heldout_v0) is equal or near-equal to a training prompt or training text (best Jaccard below 0.5 at n = 3); the project MCQ sets share no
+   8-gram with the train text; against the public benchmarks no item reaches 0.8, counts per benchmark are recorded. Condition (assistant's proposal, accepted with the approval): every report of a score on
+   CTI-MCQ for a model trained on this data gives the score with and without the items whose stems share a share of 0.5 or more with the train text (zero-based rows 754, 344, 1023, 1086 of `cti-mcq.tsv`), and
+   states that CTI-MCQ is partly knowledge-contaminated by design. Limits: verbatim overlap only; paraphrase and base-model pretraining contamination are not tested; the 4 flagged stems and the prompt-set overlaps
+   below 0.2 were not read.
+Not marked by this entry: DA-6 and DA-7 (already met, D17 and D16); DA-8 (the manifest hashes against the files: read-only check prepared, result pending); DA-9 (coverage table: the sidecar has no language
+field; read-only table prepared, result pending); DA-10 (open); DA-11 (waits for DD9); DA-12 (waits for the arm definitions). DD1, DD8, DD9 and G2 (Q6 first) are unchanged. The design page stays a DRAFT. This entry
+does not allow training: the ROADMAP "Training rule", the Phase 1 gate, the Phase 2 gate and G2 are unchanged.
+
+## D20 GitHub branch protection on main - RECORDED (2026-12-11, owner's report)
+Owner's report in session on 2026-12-11 (the assistant did not see the settings page): branch protection is on for `main` with "Require status checks to pass before merging" on (the check of the `tests`
+workflow of D18) and "Require approvals" off, so that the sole maintainer can merge their own pull requests. PR #56 (ROADMAP status text) was merged after the check appeared, turned green and the merge button
+became active (OBSERVED, reported); this shows that the registered check name can be satisfied. Not known to the assistant: the exact check name registered, whether administrators can bypass the rule, whether
+branches must be up to date before merging, and whether force pushes and deletions of `main` are blocked (UNKNOWN). Reading: with approvals off, the test run is the only automated gate and review is by the owner
+alone; this suits a one-maintainer project and is not a security review. The check runs unit tests on synthetic inputs only (D18). Not decided: required reviews, signed commits, protection of other branches.
