@@ -302,3 +302,17 @@ workflow of D18) and "Require approvals" off, so that the sole maintainer can me
 became active (OBSERVED, reported); this shows that the registered check name can be satisfied. Not known to the assistant: the exact check name registered, whether administrators can bypass the rule, whether
 branches must be up to date before merging, and whether force pushes and deletions of `main` are blocked (UNKNOWN). Reading: with approvals off, the test run is the only automated gate and review is by the owner
 alone; this suits a one-maintainer project and is not a security review. The check runs unit tests on synthetic inputs only (D18). Not decided: required reviews, signed commits, protection of other branches.
+
+## D21 Track B SFT data: DA-8 and DA-9 marked met - ACCEPTED (2026-12-11)
+Proposal (assistant, 2026-12-11): the results of the two read-only checks (entry of 2026-12-11 in docs/EXPERIMENTS.md) and a reading for each criterion, with three options for DA-9. Owner's answer in session on
+2026-12-11: "saya setuju dengan rekomendasi kamu", the recommendation being: DA-8 met; DA-9 option (a), met with a note on the language column.
+1. DA-8 MET. On the official files: manifest status OK, 9 of 9 hard checks true; the six output files, the two input files and the builder script match the sha256 and line counts recorded in the manifest;
+   no other `trackb_` file is in the directory; the fields that cannot be filled are UNKNOWN (`upstream.mitre_commit`, `upstream.cwe_download_url`). This marks the criterion as observed on the manifest as the
+   builder writes it. It does NOT accept DD8, the design decision about the manifest, which stays PROPOSED. Limits: the check shows that the files are the ones the builder wrote, not that their content is right,
+   and the `report` values of the manifest were not recomputed.
+2. DA-9 MET, with a note on the language column. The counts per split, kind and type are recorded (entry of 2026-12-11). The wording "language from the sidecar" is not implemented: the sidecar has no language field.
+   The criterion is read as follows: every row is English by construction (English prompt templates, MITRE and CWE source text), the project wrote no Indonesian item for these files (INFERRED from the code and the
+   sources; a heuristic count of rows with Indonesian markers is 0 in train and in eval), and the clause on a 100% review therefore has nothing to apply to. The text of the criterion is not changed. If a
+   project-written Indonesian item is ever added to a Track B file, DA-9 must be evaluated again, the review recorded per item, and a language field added to the sidecar (a new build with new hashes).
+Not changed by this entry: DA-1 to DA-7 stay met (D19, D17, D16); DA-10 stays open (the assistant still has to look for the record of "fails before the change, passes after"); DA-11 waits for DD9; DA-12 waits for
+the arm definitions. DD1, DD8, DD9 and G2 (Q6 first) are unchanged. The design page stays a DRAFT. This entry does not allow training: the ROADMAP "Training rule", the Phase 1 gate, the Phase 2 gate and G2 are unchanged.
