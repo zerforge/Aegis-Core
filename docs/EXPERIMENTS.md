@@ -2165,3 +2165,38 @@ the Kaggle path. Flaky tests were not looked for (one run). A green run is not e
 (`pytest tests/test_model.py`) is a subset of what CI ran, and the fresh-clone behaviour of the data scripts is not covered.
 
 **Effect on gates.** None. The Phase 1 and Phase 2 gates are not met; G2 is open; no training.
+
+## Phase 2: Track B SFT data, manifest check (DA-8) and coverage table (DA-9) (2026-12-11, owner's machine)
+
+**What was run.** Two read-only helper scripts, kept outside the repository in `~/aegis_helpers/` (not versioned; sha256 of the files as the assistant delivered them: `check_trackb_manifest.py`
+`995268338c213d4e7e862c581c0c56976c1d9d22dd67ee6a4144d8df7cd8087a`, `trackb_coverage.py` `3bcd987a8bfa2d5276848e686629fcf0c4f7656f53730284f3e2da113aa6f5b3`; the owner's copies were not hashed), with `python -I`
+in the project `.venv`, from the repository root: `check_trackb_manifest.py --dir data/cyber_dataset --mitre data/cyber_dataset/mitre_attack.json --cwe data/cyber_dataset/cwe_train.jsonl
+--script scripts/build_trackb_cyber_data.py`, and `trackb_coverage.py --dir data/cyber_dataset`. Nothing was written and no file content was printed. The commit of the working tree was not printed (INFERRED: `main`
+after the merge of PR #56). The helpers were tested by the assistant on synthetic data, including corrupted, missing and extra files, before the run.
+
+**Results (VERIFIED, printed by the tools and pasted into the session).**
+- Manifest `trackb_manifest.json` (sha256 `c540c020...6568d`, equal to the value recorded in DATA.md): status OK, builder v0.2.0, 9 of 9 `checks_effective` true, no failed check. The six output files
+  (`trackb_cyber_{train,eval}`, `trackb_cyber_sft_{train,eval}`, `trackb_cyber_meta_{train,eval}`): line count and sha256 equal to the manifest. The input files `mitre_attack.json` and `cwe_train.jsonl`: bytes
+  and sha256 equal to the manifest. `scripts/build_trackb_cyber_data.py` on disk: sha256 equal to `tool.script_sha256`. No other file with the prefix `trackb_` in the directory. Fields with the value UNKNOWN:
+  `upstream.mitre_commit`, `upstream.cwe_download_url`. Result: ALL CHECKS PASSED.
+- Coverage from the sidecar (the sidecar fields are line, id, kind, type, group, group_size; there is no language field). Train 2,526 pairs: cwe 896; mitre 1,630 = attack-pattern 639, malware 665,
+  intrusion-set 157, tool 83, campaign 50, course-of-action 36. Eval 281 pairs: cwe 87; mitre 194 = malware 80, attack-pattern 67, intrusion-set 21, tool 11, course-of-action 8, campaign 7. Every sidecar line is
+  aligned with the SFT line of the same number (same kind). Groups: 2,435 in train and 275 in eval (2,710 in total, as in the builder report); documents in groups of two or more: 135 in train and 8 in eval, which
+  are 44 + 2 = 46 groups (derived by the assistant from the size histogram; the S2 entry reports 46 multi-document groups under `strip`) and 143 - 46 = 97 documents merged into another one (as in the S2 entry). The largest
+  group has 15 documents in train and 6 in eval.
+- Rough language indicator (rows with at least 3 distinct common Indonesian function words): 0 in train and 0 in eval. This is a heuristic, not a language detector.
+
+**Reading.**
+- DA-8: every part of the criterion is observed on the official files: the manifest is complete as far as the builder writes it, the fields it cannot fill are UNKNOWN (and are listed above; the ATT&CK release is
+  not a manifest field and is UNKNOWN elsewhere), and its hashes match the files, the inputs and the builder script that produced them (the script in the working tree is the one that built the data).
+- DA-9: the counts per source (kind), type and split exist. The criterion asks for language "from the sidecar"; the sidecar has no such field, so the language column cannot be filled from it. By construction every
+  prompt uses the English templates of `format_cyber_sft.py` ("Describe {name}.", "What is {name} in the MITRE ATT&CK knowledge base?", "Explain {name}.", "What is weakness {name}?") and every response is the
+  MITRE or CWE source text, which is English (INFERRED from the code and the sources; the sources were not read in full). The heuristic found no row with Indonesian markers. So the data holds no
+  project-written Indonesian item (INFERRED; supported by the heuristic count of 0), and the clause on a 100% review of such items has nothing to apply to. Whether this satisfies DA-9 as written, or the
+  criterion needs a note or an amendment, is the owner's decision; adding a language field would change the sidecar and the manifest hashes and is not proposed.
+
+**Limits.** One run on one machine. The hash comparison shows that the files are the ones the builder wrote; it does not show that their content is right (that is the part of DA-1 to DA-5). The tool does not recompute the
+`report` values of the manifest. The language indicator is a word-list heuristic on English-looking text; a row with fewer than 3 markers, or in another language, would not be flagged. No row was read.
+
+**Effect on gates.** None. DA-8 and DA-9 are NOT marked met by this entry; that is the owner's to mark (D21 proposed). No data, decision or gate changed; the Phase 1 and Phase 2 gates are not met; G2 is open;
+no training.
