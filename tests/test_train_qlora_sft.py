@@ -841,3 +841,173 @@ def test_main_berkas_data_tidak_ada_exit_3_tanpa_traceback(tmp_path, monkeypatch
     rc = tq.main(["--train", str(tmp_path / "tidak_ada.jsonl"), "--output-dir", str(tmp_path / "o"), "--dry-run"])
     err = capsys.readouterr().err
     assert rc == tq.EXIT_DATA and "FileNotFoundError" in err and "tidak_ada.jsonl" in err
+
+
+# ------------------------------------------------------------------ DA-10: celah dari uji mutasi (2026-12-12)
+# Menutup mutan yang selamat pada run pemilik (197 mati, 30 selamat dari 227). Tingkat: unit, tanpa GPU dan tanpa torch asli.
+@dataclasses.dataclass
+class FullSFTConfig(FakeSFTConfig):  # punya SEMUA field opsional: tidak ada yang dibuang
+    dataset_kwargs: dict = None
+    eos_token: str = None
+
+
+def test_exit_code_values_are_pinned_and_distinct():
+    assert (tq.EXIT_REFUSED, tq.EXIT_DATA) == (2, 3)
+
+
+def _fake_transformers_tokenizer(monkeypatch, pad):
+    calls = {}
+    tok = types.SimpleNamespace(pad_token=pad, eos_token="semula")
+
+    class AutoTokenizer:
+        @staticmethod
+        def from_pretrained(name, **kw):
+            calls["args"] = (name, kw)
+            return tok
+    mod = types.ModuleType("transformers")
+    mod.AutoTokenizer = AutoTokenizer
+    monkeypatch.setitem(sys.modules, "transformers", mod)
+    return tok, calls
+
+
+def test_load_tokenizer_pad_bila_kosong_eos_im_end_pin_revisi_tanpa_trust_remote_code(monkeypatch):
+    tok, calls = _fake_transformers_tokenizer(monkeypatch, None)
+    assert tq.load_tokenizer("m", "rev") is tok
+    assert tok.pad_token == tq.ENDOFTEXT and tok.eos_token == tq.IM_END
+    assert calls["args"] == ("m", {"revision": "rev", "trust_remote_code": False})
+
+
+def test_load_tokenizer_tidak_menimpa_pad_yang_sudah_ada(monkeypatch):
+    tok, _ = _fake_transformers_tokenizer(monkeypatch, "<pad>")
+    tq.load_tokenizer("m", "rev")
+    assert tok.pad_token == "<pad>" and tok.eos_token == tq.IM_END
+
+
+def test_field_opsional_yang_dibuang_dicetak_sebagai_peringatan_dan_tidak_bila_tidak_ada(monkeypatch, tmp_path, capsys):
+    m, _ = fake_run(monkeypatch, tmp_path, SMOKE)
+    out = capsys.readouterr().out
+    assert "PERINGATAN" in out and "dataset_kwargs" in out and "eos_token" in out
+    m, calls = fake_run(monkeypatch, tmp_path, SMOKE, config_cls=FullSFTConfig)
+    out = capsys.readouterr().out
+    assert "PERINGATAN" not in out and m["sft_config_dropped_fields"] == []
+    cfg = calls["trainer_args"]
+    assert cfg.dataset_kwargs == {"skip_prepare_dataset": True} and cfg.eos_token == tq.IM_END
+
+
+def test_nilai_konfigurasi_training_saat_ini_dipin(monkeypatch, tmp_path):
+    # Pin USULAN saat ini (docstring: hiperparameter default belum ada instruksi tertulis pemilik);
+    # mengubahnya dengan sengaja berarti mengubah tes ini bersama keputusan.
+    _, calls = fake_run(monkeypatch, tmp_path, SMOKE, config_cls=FullSFTConfig)
+    cfg = calls["trainer_args"]
+    assert (cfg.logging_steps, cfg.save_strategy, cfg.save_total_limit, cfg.report_to) == (5, "epoch", 2, "none")
+    assert (cfg.lr_scheduler_type, cfg.weight_decay, cfg.max_grad_norm) == ("cosine", 0.0, 1.0)
+    assert (cfg.seed, cfg.data_seed, cfg.per_device_eval_batch_size) == (42, 42, 1)
+
+
+def test_memori_cuda_dibulatkan_dua_desimal_dan_log_history_lima_terakhir(monkeypatch, tmp_path):
+    calls = {}
+    install_fakes(monkeypatch, calls)
+    sys.modules["torch"].cuda.max_memory_allocated = lambda: int(3.14159 * 2 ** 30)
+    trainer_cls = sys.modules["trl"].SFTTrainer
+    orig_train = trainer_cls.train
+
+    def train(self):
+        self.state.log_history = [{"loss": i} for i in range(8)]
+        return orig_train(self)
+    monkeypatch.setattr(trainer_cls, "train", train)
+    tok, ids = FakeSaveTok(), ids_of()
+    rows, _ = tq.build_rows(tok, [pair("a", "b")] * 3, ids, 1000)
+    args = tq.build_parser().parse_args(["--train", "x", "--output-dir", str(tmp_path / "o"),
+                                         "--confirm-phase1-gate-cleared"])
+    manifest = {}
+    tq.run_training(args, tok, ids, rows, [], manifest)
+    assert manifest["cuda_max_memory_allocated_gib"] == 3.14
+    assert manifest["log_history_tail"] == [{"loss": i} for i in range(3, 8)]
+
+
+def test_git_head_memakai_rev_parse_head_dan_toleran_terhadap_kegagalan(monkeypatch):
+    seen = {}
+
+    def fake_run(cmd, **kw):
+        seen["cmd"], seen["kw"] = cmd, kw
+        return types.SimpleNamespace(stdout=" abc123\n")
+    monkeypatch.setattr(tq.subprocess, "run", fake_run)
+    assert tq._git_head() == "abc123"
+    assert seen["cmd"] == ["git", "rev-parse", "HEAD"]
+    assert seen["kw"]["capture_output"] is True and seen["kw"]["text"] is True
+    assert seen["kw"]["cwd"] == Path(tq.__file__).resolve().parent and "timeout" in seen["kw"]
+    monkeypatch.setattr(tq.subprocess, "run", lambda cmd, **kw: types.SimpleNamespace(stdout="\n"))
+    assert tq._git_head() is None
+
+    def boom(cmd, **kw):
+        raise OSError("tidak ada git")
+    monkeypatch.setattr(tq.subprocess, "run", boom)
+    assert tq._git_head() is None
+
+
+def test_library_versions_mencatat_versi_ketiadaan_dan_versi_python(monkeypatch):
+    def fake_import(name, *a, **k):
+        if name == "peft":
+            raise ImportError("tidak ada")
+        if name == "accelerate":
+            return types.SimpleNamespace()
+        return types.SimpleNamespace(__version__="9.9")
+    monkeypatch.setattr(tq, "__import__", fake_import, raising=False)
+    out = tq.library_versions()
+    assert set(out) == {"python", "torch", "transformers", "trl", "peft", "bitsandbytes", "accelerate", "datasets"}
+    assert re.fullmatch(r"\d+\.\d+\.\d+\S*", out["python"])
+    assert out["torch"] == "9.9" and out["accelerate"] == "?"
+    assert out["peft"].startswith("TIDAK TERPASANG (ImportError")
+
+
+def test_dry_run_tanpa_validasi_mencatat_nol_dibuang_dan_nol_baris_validasi(tmp_path, monkeypatch, capsys):
+    f = write(tmp_path, "t.jsonl", [{"prompt": render_prompt(f"i{i}"), "response": "r"} for i in range(30)])
+    monkeypatch.setattr(tq, "load_tokenizer", lambda m, r: FakeTok())
+    assert tq.main(["--train", str(f), "--output-dir", str(tmp_path / "o"), "--dry-run", "--val-frac", "0"]) == 0
+    m = json.loads(capsys.readouterr().out)
+    assert m["val_rows"] == 0 and m["train_rows"] == 30 and m["dropped_too_long"] == 0
+
+
+def test_jumlah_token_manifest_persis(tmp_path, monkeypatch, capsys):
+    f = write(tmp_path, "t.jsonl", [{"prompt": render_prompt(f"i{i:02d}"), "response": "ab"} for i in range(40)])
+    monkeypatch.setattr(tq, "load_tokenizer", lambda m, r: FakeTok())
+    assert tq.main(["--train", str(f), "--output-dir", str(tmp_path / "o"), "--dry-run", "--val-frac", "0.25"]) == 0
+    m = json.loads(capsys.readouterr().out)
+    n_prompt = len(FakeTok()(tq.render_chatml_prompt("i00"))["input_ids"])
+    assert m["train_rows"] > 0
+    assert m["response_tokens_supervised"] == 3 * m["train_rows"]            # a, b, <|im_end|>
+    assert m["tokens_total"] == (n_prompt + 3) * m["train_rows"]
+
+
+def test_parser_mewajibkan_train_dan_output_dir_dan_deskripsi_dari_baris_pertama_docstring(capsys):
+    for argv in (["--output-dir", "o"], ["--train", "x"]):
+        with pytest.raises(SystemExit) as e:
+            tq.build_parser().parse_args(argv)
+        assert e.value.code == 2
+    capsys.readouterr()
+    assert tq.build_parser().description.startswith("SFT QLoRA untuk Qwen3-8B-Base")
+
+
+def test_direktori_keluaran_bersarang_dan_yang_sudah_ada_diterima(tmp_path, monkeypatch):
+    _no_heavy(monkeypatch)
+    _clean_env(monkeypatch)
+    nested = tmp_path / "a" / "b" / "c"
+    assert tq.main(["--train", str(_data(tmp_path)), "--output-dir", str(nested)] + SMOKE) == 0
+    assert (nested / "smoke_manifest.json").exists()
+    existing = tmp_path / "ada"
+    existing.mkdir()
+    assert tq.main(["--train", str(_data(tmp_path)), "--output-dir", str(existing)] + SMOKE) == 0
+    assert (existing / "smoke_manifest.json").exists()
+
+
+def test_manifest_tercetak_dan_tertulis_dengan_indent_dua_dan_non_ascii_literal(tmp_path, monkeypatch, capsys):
+    rows = [{"prompt": render_prompt(f"i{i}"), "response": "r", "kind": "ké"} for i in range(30)]
+    f = write(tmp_path, "t.jsonl", rows)
+    _no_heavy(monkeypatch)
+    _clean_env(monkeypatch)
+    out_dir = tmp_path / "o"
+    assert tq.main(["--train", str(f), "--output-dir", str(out_dir)] + SMOKE) == 0
+    printed = capsys.readouterr().out
+    written = (out_dir / "smoke_manifest.json").read_text(encoding="utf-8")
+    for text in (printed, written):
+        assert text.startswith('{\n  "') and "ké" in text and "\\u00e9" not in text
