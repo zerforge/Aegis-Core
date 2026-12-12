@@ -373,3 +373,16 @@ rekomendasi kamu", that is option (a) in each of the three blocks, together with
    d. The thresholds of D15 and D17 are unchanged. They apply only if arms are run, which needs the Phase 1 gate and a new training decision; defining the arms allows no run.
 Not changed by this entry: DA-1 to DA-10 stay met (D16, D17, D19, D21, D22); DA-11 and DA-12 stay NOT STARTED; DD1 and G2 (Q6 first) are unchanged; the design page stays a DRAFT. This entry does not allow training: the
 ROADMAP "Training rule", the Phase 1 gate, the Phase 2 gate and G2 are unchanged.
+
+## D24 Track B data design: DA-11 marked met - ACCEPTED (2026-12-13)
+Proposal (assistant, 2026-12-13): mark DA-11 met on the evidence below, with the limits below, or leave it open until a later hash comparison. Owner's answer in session on 2026-12-13: "Saya setuju dengan rencana kamu dan
+rekomendasi kamu", the recommendation being option (a), DA-11 met.
+1. DA-11 MET. Evidence: D23 item 2a records the sha256 of the six `evals/*.jsonl` files and of the three Track B eval files (`trackb_cyber_eval.jsonl`, `trackb_cyber_sft_eval.jsonl`, `trackb_cyber_meta_eval.jsonl`). The owner's
+   `sha256sum` output of 2026-12-12 (the six `evals/` files, tracked in git) and of 2026-12-13 01:47 local time (the three files in `data/cyber_dataset/`, git-ignored), run on the owner's machine, equals the recorded values
+   for all nine files (VERIFIED: command output in the session). No Track B training run is recorded (OBSERVED in docs/EXPERIMENTS.md: the Track B runs recorded so far are dry-runs and load-only checks), so the freeze
+   precedes any Track B training.
+2. Limits. The freeze records hashes and does not prevent edits: the `data/` files are not protected by git, so the protection is a `sha256sum` comparison before every use, and a changed file is handled as in D23 item
+   2b. The criterion shows that the eval files are fixed and recorded, not that their content is right or sufficient. The three Track B hashes were compared at one moment (2026-12-13); they are compared again before
+   any evaluation or training run that uses them.
+Not changed by this entry: DA-1 to DA-10 stay met; DA-12 stays NOT STARTED (needs `scripts/check_arms.py`, D23 item 3c); DD1 and G2 (Q6 first) are unchanged; the design page stays a DRAFT. This entry does not allow
+training: the ROADMAP "Training rule", the Phase 1 gate, the Phase 2 gate and G2 are unchanged.
