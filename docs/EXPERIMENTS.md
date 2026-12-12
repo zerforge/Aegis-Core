@@ -2200,3 +2200,46 @@ after the merge of PR #56). The helpers were tested by the assistant on syntheti
 
 **Effect on gates.** None. DA-8 and DA-9 are NOT marked met by this entry; that is the owner's to mark (D21 proposed). No data, decision or gate changed; the Phase 1 and Phase 2 gates are not met; G2 is open;
 no training.
+
+## Phase 2: Track B tools, tests that fail when the tool is broken (DA-10 evidence), mutation run and gap-closing tests (2026-12-12)
+
+**What was done.** DA-10 asks that every new tool has CPU tests that fail before the change and pass after, with results reported at their level. Two kinds of evidence were collected, and they answer different questions.
+(1) History (read-only `git log` and `git show --name-status` run by the owner): the tool and its test file were added in the same commit for all four Track B tools: `scripts/diag_mitre_ids.py` with `tests/test_diag_mitre_ids.py` (7ad27c7,
+2026-12-05), `scripts/build_trackb_cyber_data.py` with `tests/test_build_trackb_cyber_data.py` (543b79b, 2026-12-06), `scripts/scan_content_hygiene.py` with `tests/test_scan_content_hygiene.py` (cc5bb93, 2026-12-06) and
+`scripts/train_qlora_sft.py` with `tests/test_train_qlora_sft.py` (f851792, 2026-12-03). This shows that tests were written with the tools; it does not show that a test fails when the tool is wrong.
+(2) Mutation run (assistant's sandbox, Python 3.13, pytest 9.1.1, stdlib only, no torch): a small AST harness (assistant-written, not in the repository; sha256 of the file `mutate.py` as used,
+`e159cb840b6e21a35ffbe6304699cd02c21fbe2d21ee088e909841696042f234`) changes one operator or constant at a time (comparison swap, and/or swap, `not` removal, constant change, +/- swap, negated `if`)
+and runs the tool's own test file; a mutant is "killed" if the test file fails. The scripts and test files used were byte-identical to the owner's: sha256 of `diag_mitre_ids.py` `650d3aa4...ca05`, `scan_content_hygiene.py`
+`c738fed9...afe6`, and the builder and its tests as attached by the owner (`3de425e5...6958`, `2619f196...333beb`, verified equal to the hashes printed on the owner's machine).
+
+**Results (OBSERVED in the sandbox; unit level on synthetic data).**
+
+| Tool | Mutants | Killed before | Killed after the new tests |
+|---|---|---|---|
+| `diag_mitre_ids.py` | 150 | 132 | 140 |
+| `scan_content_hygiene.py` | 51 | 43 | 46 |
+| `build_trackb_cyber_data.py` (v0.2.0) | 151 | 124 | 141 |
+
+Gaps found and closed by new tests (10 tests): `diag_mitre_ids.py`: link-count bucket boundaries (3, 5, 6, 10, 11) were untested; `documents_changed` passed by coincidence (1 of 2 documents; the negated condition gave the same
+count); ATT&CK-source IDs counted as "other source" when both kinds sit in one object. `scan_content_hygiene.py`: the capture-group branch of `scan_text` (the 13 current regex classes have no capture group, so for them the
+mutants are equivalent; a test with synthetic regexes now guards the branch). `build_trackb_cyber_data.py`: manifest split statistics (groups, `largest_groups`, composition per split, pairs per split) were not compared with an
+independent recount from the sidecar, so swapping train and eval would not have been detected; the lower bound `--ngram 1`; the defaults seed 42 and ngram 5 and the required `--out-dir`; serialisation (non-ASCII kept literal,
+sorted keys, manifest indent); an existing empty output directory; `conflicting_prompts` for a repeated identical response. The number of tests in the three files went from 142 to 152 and in the whole suite from 616 to 626
+on the owner's machine (VERIFIED by the owner's pytest runs on branch `tests/da10-mutation-gaps` based on main d91cbbf: 142 and 616 before, 152 and 626 after).
+
+**Mutants that still survive (not addressed).** `diag_mitre_ids.py` (10): `ROOT`/`sys.path` constants, the `indent`/`sort_keys`/`ensure_ascii` flags of the CLI print, `MAX_FIELD_CHARS` 64 to 65, `dup_ids[:10]`, the read chunk
+size, the `object_types` sort key. `scan_content_hygiene.py` (5): the `ArgumentParser` description index, `required=True` of `--dir`, the `json.dumps` flags. `build_trackb_cyber_data.py` (10): `ROOT`/`sys.path`,
+`mkdir(exist_ok=True)`, `unlink(missing_ok=True)` on the error path, the `ensure_ascii`/indent flags of the manifest write on the failure path and of `ensure_ascii` on the success path, `dup_ids[:10]` (when an ID is duplicated
+the hard check fails and no readable manifest is written for the examples to be checked), and `documents_without_shingles.text` 1 to 2 (no synthetic input found that leaves a document without text shingles).
+None of these was classified as a defect of the tool; each is either a formatting flag, an error path, or a case without a test input found.
+
+**Limits.**
+- Mutation testing here is the assistant's own harness: it covers only the mutation types listed and only one mutant at a time; "killed" means the owner's test file fails, not that the failure is the right one for the
+  change. The harness is not versioned in the repository; it is kept in the assistant's scratch space (and can be handed to the owner), so the run can be repeated only with that file.
+- `scripts/train_qlora_sft.py` and its test file exist and run in CI (they are part of the 616 and 626), but they were NOT mutation tested (torch is not available in the assistant's sandbox): its DA-10 status is UNKNOWN beyond the
+  history fact above.
+- Other Track B scripts (`format_cyber_sft.py`, `check_neardup.py`, `clean_cyber_data.py`) and the helper scripts outside the repository were not examined for DA-10 in this entry.
+- All results are unit-level on synthetic data. Nothing here concerns the real data run, model behaviour or any gate. A test that is not killed by a mutant is not necessarily weak, and a killed mutant does not prove the test is complete.
+- "Fails before, passes after" for the new tests is shown by the mutants (the new tests kill them) and by the passing runs on the owner's machine; the new tests were not run against an old, defective version of the tools.
+
+**Effect on gates.** None. DA-10 is NOT marked met by this entry; that is the owner's to mark (a decision such as D22 would be proposed separately). No data, decision or gate changed; the Phase 1 and Phase 2 gates are not met; G2 is open; no training.
