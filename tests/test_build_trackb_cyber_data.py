@@ -740,3 +740,85 @@ def test_response_similarity_uses_stripped_text_on_its_own(tmp_path):
         code, od = run(tmp_path, objs, cwe, "--seed", str(seed), out=f"o{seed}")
         assert code == 0
         assert side_of(od, "T3000") == side_of(od, "T3001")
+
+
+# ---------------------------------------------------------------- DA-10: celah dari mutation run (statistik laporan, batas parameter)
+def test_manifest_split_statistics_match_independent_recount_from_sidecar(tmp_path):
+    base = words("dupx", 60)
+    pair = words("dupy", 60)
+    objs, cwe = standard(60, 10)
+    objs += [mitre_obj(300, desc=base, name="DupA", ident="T3000"),
+             mitre_obj(301, desc=base + " extra", name="DupB", ident="T3001"),
+             mitre_obj(302, desc="added " + base, name="DupC", ident="T3002"),
+             mitre_obj(310, desc=pair, name="PairA", ident="T3100"),
+             mitre_obj(311, desc=pair + " extra", name="PairB", ident="T3101")]
+    code, od = run(tmp_path, objs, cwe)
+    assert code == 0
+    rep = manifest(od)["report"]
+    metas = {s: read_jsonl(od / f"trackb_cyber_meta_{s}.jsonl") for s in ("train", "eval")}
+    sizes = {}
+    for s in metas:
+        for mm in metas[s]:
+            sizes[mm["group"]] = mm["group_size"]
+    assert sorted(sizes.values(), reverse=True)[:5] == [3, 2, 1, 1, 1]
+    sp = rep["split"]
+    assert sp["groups"] == len(sizes)
+    assert sp["groups_with_more_than_one_document"] == 2
+    assert sp["largest_groups"] == [3, 2, 1, 1, 1]
+    assert sp["documents_without_shingles"]["text"] == 0
+    for s in ("train", "eval"):
+        want = {}
+        for mm in metas[s]:
+            key = f"{mm['kind']}:{mm['type']}"
+            want[key] = want.get(key, 0) + 1
+        assert sp["composition"][s] == dict(sorted(want.items()))
+        assert rep["prompts"][s]["pairs"] == len(read_jsonl(od / f"trackb_cyber_sft_{s}.jsonl"))
+    assert len(metas["train"]) != len(metas["eval"])  # sisi berbeda ukuran: penukaran train/eval akan terdeteksi
+
+
+def test_prompt_stats_same_response_twice_is_not_a_conflict():
+    pairs = [{"prompt": "p1", "response": "a"}, {"prompt": "p1", "response": "a"}, {"prompt": "p2", "response": "b"}]
+    st, _ = bt.prompt_stats(pairs)
+    assert st == {"pairs": 3, "distinct_prompts": 2, "conflicting_prompts": 0}
+
+
+def test_ngram_lower_bound_is_one_inclusive(tmp_path):
+    objs, cwe = standard()
+    code, od = run(tmp_path, objs, cwe, "--ngram", "1", out="n1")
+    assert code == 0 and manifest(od)["arguments"]["ngram"] == 1
+
+
+
+def test_defaults_seed_42_ngram_5_are_recorded_and_out_dir_is_required(tmp_path):
+    objs, cwe = standard()
+    code, od = run(tmp_path, objs, cwe)
+    assert code == 0
+    args = manifest(od)["arguments"]
+    assert args["seed"] == 42 and args["ngram"] == 5
+    with pytest.raises(SystemExit) as e:
+        bt.main(["--mitre", "m.json", "--cwe", "c.jsonl", "--link-policy", "keep"])
+    assert e.value.code == 2
+
+
+def test_output_serialisation_keeps_non_ascii_literal_sorts_keys_and_indents_manifest(tmp_path):
+    objs, cwe = standard()
+    objs[0] = mitre_obj(0, desc=words("m0") + " café — test")
+    code, od = run(tmp_path, objs, cwe)
+    assert code == 0
+    raw = (od / "trackb_cyber_train.jsonl").read_text(encoding="utf-8") + \
+        (od / "trackb_cyber_eval.jsonl").read_text(encoding="utf-8")
+    assert "café" in raw and "\\u00e9" not in raw
+    meta_line = (od / "trackb_cyber_meta_train.jsonl").read_text(encoding="utf-8").splitlines()[0]
+    keys = list(json.loads(meta_line, object_pairs_hook=lambda p: p))
+    assert [k for k, _ in keys] == sorted(k for k, _ in keys)
+    mtext = (od / "trackb_manifest.json").read_text(encoding="utf-8")
+    assert mtext.splitlines()[1].startswith('  "') and not mtext.splitlines()[1].startswith('   ')
+    top = [k for k, _ in json.loads(mtext, object_pairs_hook=lambda p: p)]
+    assert top == sorted(top)
+
+
+def test_existing_empty_out_dir_is_accepted(tmp_path):
+    objs, cwe = standard()
+    (tmp_path / "out").mkdir()
+    code, od = run(tmp_path, objs, cwe)
+    assert code == 0 and (od / "trackb_manifest.json").exists()

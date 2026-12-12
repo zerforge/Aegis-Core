@@ -189,3 +189,16 @@ def test_base64_like_length_boundary_and_character_mix():
     assert "base64_like" not in classes_of("v " + "ab1" * 14 + " end")  # tanpa huruf besar
     assert "base64_like" not in classes_of("v " + "AB1" * 14 + " end")  # tanpa huruf kecil
     assert "base64_like" not in classes_of("v " + "Abc" * 14 + " end")  # tanpa angka
+
+
+# ---------------------------------------------------------------- DA-10: cabang pelindung regex bergrup
+def test_scan_text_reports_whole_match_for_regex_with_capture_groups(monkeypatch):
+    # Semua CLASSES saat ini tanpa grup tangkap; cabang ini menjaga agar regex bergrup di masa depan
+    # tetap melaporkan kecocokan penuh, bukan isi grup (perilaku findall).
+    import re
+    monkeypatch.setitem(sc.CLASSES, "url", re.compile(r"(https?)://(\S+)"))
+    assert sc.scan_text("see https://a.test/x now")["url"] == ["https://a.test/x"]
+    monkeypatch.setitem(sc.CLASSES, "url", re.compile(r"https?://\S+"))
+    assert sc.scan_text("see https://a.test/x now")["url"] == ["https://a.test/x"]
+    monkeypatch.setitem(sc.CLASSES, "url", re.compile(r"https?://(\S+)"))
+    assert sc.scan_text("see https://a.test/x now")["url"] == ["https://a.test/x"]
