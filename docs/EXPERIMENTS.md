@@ -2243,3 +2243,56 @@ None of these was classified as a defect of the tool; each is either a formattin
 - "Fails before, passes after" for the new tests is shown by the mutants (the new tests kill them) and by the passing runs on the owner's machine; the new tests were not run against an old, defective version of the tools.
 
 **Effect on gates.** None. DA-10 is NOT marked met by this entry; that is the owner's to mark (a decision such as D22 would be proposed separately). No data, decision or gate changed; the Phase 1 and Phase 2 gates are not met; G2 is open; no training.
+
+## Phase 2: Track B tools, DA-10 evidence part 2: `train_qlora_sft.py` mutation run, gap-closing tests, and a correction to the previous entry (2026-12-12)
+
+**What was done.** The previous entry (DA-10 evidence, mutation run and gap-closing tests) covered `diag_mitre_ids.py`, `scan_content_hygiene.py` and `build_trackb_cyber_data.py`; `train_qlora_sft.py` was not examined because the
+assistant's sandbox has no torch. This entry covers it. The owner ran the mutation harness on the owner's machine (WSL Kali, Python 3.14.4, torch present, `.venv`) and the assistant reproduced the run in its sandbox (Python 3.13,
+no torch: the tests use fake torch/transformers objects, so only the single test that imports real torch, `test_collator_tensor_dtype_long`, is skipped there).
+
+Harness: `mutate_ast.py` (assistant-written, NOT in the repository, kept in `~/aegis_helpers/` on the owner's machine), sha256 `52301646b7f6d0d41c6d50ec4e3935266354d074cf4f909ed7bab7b86970a8ef`. It changes one operator or constant at a
+time (same mutation types as in the previous entry), as a text edit of the original source, and runs the tool's own test file with `-x`; a timeout is reported as its own status, not as killed. Files used (hashes printed on the owner's
+machine and equal to the files the assistant read): `scripts/train_qlora_sft.py` `87503a44f76f12f3dfce326264f8050c6c70e62175b4f971c8942bb55f8f82ac`, `tests/test_train_qlora_sft.py`
+`6a3901a16ccd49cb807b554c160e3aff59c2407a6f73b2acc79f30a654967c75`, `scripts/format_cyber_sft.py` `7de37d946c74a3a1170dede9bd8e6862121b522c103f301c6714339355f546a8`.
+An earlier version of the harness (`ast.unparse` based, sha256 `92cd27f2...bd93`) failed its own baseline on this tool, because `test_statis_tanpa_trust_remote_code_true_dan_tanpa_hapus_berkas` reads the script text and `ast.unparse`
+rewrites quotes and drops comments; no mutant was run with it. The text-edit version was checked against the older harness: identical results on `diag_mitre_ids.py` (140 killed, 10 survived) and `scan_content_hygiene.py`
+(46, 5); on the builder 140 killed, 10 survived and 1 timeout (see the correction below).
+
+**Results (unit level, synthetic data).**
+
+| Run | Mutants | Killed | Survived | Timeout | Where |
+|---|---|---|---|---|---|
+| `train_qlora_sft.py` before | 227 | 197 | 30 | 0 | owner's machine (baseline 7.8 s, run 5 min 27 s) |
+| `train_qlora_sft.py` before | 227 | 197 | 30 | 0 | assistant's sandbox; the list of survivors is identical to the owner's |
+| `train_qlora_sft.py` after 13 new tests | 227 | 223 | 4 | 0 | owner's machine (baseline 4.1 s, run 6 min 37 s); the assistant's sandbox gives the same 223 / 4 |
+
+Gaps found and closed (13 tests, `tests/test_train_qlora_sft.py`, +170 lines, the script itself is unchanged): `load_tokenizer` (pad token set only when missing, `eos_token` = `<|im_end|>`, pinned revision, `trust_remote_code=False`;
+the `if tok.pad_token is None` condition survived both negation and `is`/`is not`); the exit-code values 2 and 3 (tests compared them with the constants themselves); `response_tokens_supervised` and `tokens_total` in the manifest
+(only `> 0` was asserted; now exact counts); the `PERINGATAN` line for dropped SFTConfig fields, shown only when something was dropped, and `dataset_kwargs={"skip_prepare_dataset": True}` and `eos_token` when the config class has
+the fields; the current training configuration values (`logging_steps` 5, `save_strategy` epoch, `save_total_limit` 2, `report_to` none, cosine scheduler, `weight_decay` 0.0, `max_grad_norm` 1.0, seeds, eval batch size), pinned as the
+CURRENT PROPOSAL (the script's docstring says the hyperparameter defaults have no written owner instruction; changing them on purpose means changing these tests); rounding of `cuda_max_memory_allocated_gib` to two decimals and
+`log_history_tail` keeping the last five entries; `_git_head` (command, `capture_output`, `text`, `cwd`, a timeout is passed, empty output and exceptions give None); `library_versions` (versions, missing library, no `__version__`,
+Python version shape); the validation-less path (`--val-frac 0`: `val_rows` 0, `dropped_too_long` 0); `--train` and `--output-dir` required and the parser description; nested and pre-existing output directories; indent 2 and
+literal non-ASCII in the printed and written manifest.
+Test counts on the owner's machine (VERIFIED by the owner's pytest runs): `tests/test_train_qlora_sft.py` 73 -> 86 passed, whole suite 626 -> 639 passed; `scripts/format_cyber_sft.py` hash equal to the assistant's copy.
+
+**Mutants that still survive (4, not addressed).** `sys.path.insert(0, ...)` index (line 46); the two constants of the read chunk size `1 << 20` in `sha256_file` (the digest does not depend on the chunk size, so these are
+equivalent mutants); `timeout=10` of the `git rev-parse` call (a timeout value; the new test only checks that one is passed). None of them is in the Phase 1 gate check or in the `--smoke` refusal logic.
+
+**Correction to the previous entry (appended; the earlier text is kept).**
+1. The builder row of that entry ("124 killed before, 141 after, of 151") counted one mutant that ended in a TIMEOUT as killed: `while self.parent[x] != x:` changed to `== x` in `Groups.find` (an infinite loop, stopped by the
+   harness time limit, not by a failing test). Counted by a failing test: 123 before and 140 after; plus that 1 timeout in both runs. The mutant is still detected (a hang), but not by an assertion. `diag_mitre_ids.py` and
+   `scan_content_hygiene.py` had no timeouts (checked in the saved results).
+2. The survivor list for the builder in that entry says "`mkdir(exist_ok=True)`". Re-reading the saved result (one surviving mutant on that line, True to False): the survivor is most likely `parents=True`, because the test added in
+   that change makes `exist_ok` matter (pre-existing empty directory) while no test uses a missing parent directory. This is an inference from the result list (the harness output does not say which of the two `True` was changed).
+The other survivor lists in that entry were re-checked against the saved results and match.
+
+**Limits.**
+- The harness is the assistant's own, covers only the listed mutation types, one mutant at a time; "killed" means the test file fails, not that it fails for the right reason; it is not versioned in the repository.
+- Tests using fake torch/transformers/trl objects check the control flow of the script (what is called, with which arguments), not the behaviour of the real libraries; the GPU path (model loading, training) is not exercised. No result here says
+  anything about training quality.
+- Scope: this covers `diag_mitre_ids.py`, `scan_content_hygiene.py`, `build_trackb_cyber_data.py` and `train_qlora_sft.py`. `format_cyber_sft.py`, `check_neardup.py`, `clean_cyber_data.py` and the helper scripts outside the repository were not
+  mutation tested (not examined for DA-10 in this entry).
+- Unit level only. A passing test suite does not show the data or the model are correct.
+
+**Effect on gates.** None. DA-10 is NOT marked met by this entry; whether and with which scope it is marked is the owner's decision (D22 would be proposed separately). No data, decision or gate changed; Phase 1 and Phase 2 gates are not met; G2 is open; no training.
