@@ -314,3 +314,33 @@ def test_p95_and_median_on_twenty_one_documents():
                 desc=LONG + " ".join("[a](https://h.test/x)" for _ in range(i))) for i in range(21)]
     la = dm.analyse(bundle(objs))["link_anatomy"]
     assert la["links_per_document"] == {"min": 0, "median": 10, "p95": 19, "max": 20}
+
+
+# ---------------------------------------------------------------- DA-10: celah dari mutation run
+def test_link_count_bucket_boundaries_are_inclusive_on_both_ends():
+    counts = [3, 5, 6, 10, 11]
+    objs = [obj("attack-pattern", f"B{i}", f"T{1000 + i}",
+                desc=LONG + " ".join(f"[a](https://h{j}.test/x)" for j in range(c)))
+            for i, c in enumerate(counts)]
+    la = dm.analyse(bundle(objs))["link_anatomy"]
+    assert la["documents_by_link_count"] == {"0": 0, "1": 0, "2": 0, "3-5": 2, "6-10": 2, "11+": 1}
+    exact = [(c, dm.analyse(bundle([obj("attack-pattern", "E", "T1001",
+                                        desc=LONG + " ".join(f"[a](https://h{j}.test/x)" for j in range(c)))]))
+              ["link_anatomy"]["documents_by_link_count"]) for c in (2, 3, 5, 6, 10, 11)]
+    for c, b in exact:
+        label = "2" if c == 2 else "3-5" if c in (3, 5) else "6-10" if c in (6, 10) else "11+"
+        assert b[label] == 1 and sum(b.values()) == 1, (c, b)
+
+
+def test_documents_changed_counts_only_documents_that_contain_links():
+    objs = [obj("attack-pattern", "L", "T1001", desc=LONG + " [a](https://x.test/a)"),
+            obj("attack-pattern", "P1", "T1002"), obj("attack-pattern", "P2", "T1003")]
+    b = dm.analyse(bundle(objs))["link_anatomy"]["strip_targets_policy_B"]
+    assert b["documents_changed"] == 1
+
+
+def test_attack_source_ids_are_not_reported_as_other_source_ids_in_the_same_object():
+    o = obj("attack-pattern", "Both", None, refs=[ref("T1001"), ref("T1002", source="other-source")])
+    r = dm.analyse(bundle([o]))
+    assert r["per_type"]["attack-pattern"]["exactly_one_attack_id"] == 1
+    assert r["id_summary"]["id_like_values_from_other_sources"] == {"other-source": 1}
