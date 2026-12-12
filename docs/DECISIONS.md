@@ -335,3 +335,41 @@ rekomendasi kamu" (option (a)), after the earlier answer of the same day that DA
    The text of the criterion is not changed.
 Not changed by this entry: DA-1 to DA-9 stay met (D19, D17, D16, D21); DA-11 waits for DD9; DA-12 waits for the arm definitions. DD1, DD8, DD9 and G2 (Q6 first) are unchanged. The design page stays a DRAFT. This entry does not
 allow training: the ROADMAP "Training rule", the Phase 1 gate, the Phase 2 gate and G2 are unchanged; the training configuration values pinned by the new tests are a current proposal, not an owner decision.
+
+## D23 Track B data design: DD8, DD9 and the mixture arms (DD5) - ACCEPTED (2026-12-12)
+Proposal (assistant, 2026-12-12): a memo in session with three blocks (DD8, DD9, mixture arms), each with options (a), (b), (c) and a recommendation. Owner's answer in session on 2026-12-12: "Saya MENYETUJUI
+rekomendasi kamu", that is option (a) in each of the three blocks, together with the output of a read-only `sha256sum` run by the owner on `evals/*.jsonl` and on the two design documents (used below).
+1. DD8 (provenance manifest) ACCEPTED as built by `scripts/build_trackb_cyber_data.py` v0.2.0 (manifest of 2026-12-06, DA-8 as in D21). Known gaps, NOT closed by this entry and with no rebuild: (a) licence and notice per
+   source are not in the manifest (REPORTED in DATA.md; the legal reading stays with G2); (b) the sidecar has no `language` field (D21 item 2); (c) the sidecar has no `review state` field; (d) `upstream.mitre_commit` and
+   `upstream.cwe_download_url` are UNKNOWN, and recovering them needs network access and the owner's approval (S8). Adding any of these fields means a new build with new hashes, decided separately and not before the next
+   official build; the hashes behind DA-1 to DA-9 stay valid for the current files.
+2. DD9 (evaluation freeze) ACCEPTED, with this reading.
+   a. Frozen set and sha256. `evals/` (git-tracked; hashes VERIFIED by the owner's `sha256sum` of 2026-12-12; the first three equal the values recorded in docs/EXPERIMENTS.md, the other three had no hash recorded before today):
+      `benign_heldout_v0.jsonl` eb069eaf332fd03ab60df0a68c97df41b6c0aaa937285a107fac5322b99c1883; `gen_id_prompts_v0.jsonl` 85af7608fdbd03007f3bd8e499b3825a66d0f789d6967ee598e483c5bf749eac;
+      `mcq_en_parallel_v0.jsonl` 97c8790a8287f9c8bbac8731992bdd6edb4f0fab93cb7cb0bd55c293cb4e04ac; `mcq_id_v0.jsonl` bd9acb7186b1606b38322352a970f236e5efce3e446f7033b50e73ad23185a2e;
+      `prompts_v0.jsonl` f3242b055d4eec8dcd055fa43489a33d490f6194c893273adb6e3587cf69fd62; `refusal_heldout_v0.jsonl` 4e2d371225c82637797c6c66dcadecbc07247fa2c07180f0d4b664e3a40c4c1c.
+      Track B eval files in `data/cyber_dataset/` (git-ignored): `trackb_cyber_eval.jsonl` 6d62b35d99ee1383232570c8ca6885765e30513e0948db883cdeeffe9b0474f7, `trackb_cyber_sft_eval.jsonl`
+      c06b3bf401b09a0e886a84e0109151459631b70974528d714284c5ec974a930e, `trackb_cyber_meta_eval.jsonl` a8c26f0eb3fa8890ee78adb1783186f82a4ee47c7890e6564a04722033e05e4c. These three values are REPORTED (DATA.md,
+      2026-12-06; the first two also in the entries of docs/EXPERIMENTS.md); they were NOT re-hashed on 2026-12-12 (the owner's command used the path `data/trackb_cyber_*eval*.jsonl`, which does not exist; the files are in
+      `data/cyber_dataset/`).
+   b. Mechanism. This entry is the freeze record. A frozen file is never edited in place: a change needs the owner's explicit authorisation, is appended to this log as a correction with the old and the new sha256, and a
+      changed set gets a new version name. The freeze records hashes; it does not stop edits. The `data/` files are not protected by git (git-ignored), so the check is a `sha256sum` comparison before any use.
+   c. Unchanged from DD9: the eval files are not used to choose checkpoints or mixtures; the in-training validation split (train side only) is.
+   d. Reports give the full eval and a breakdown by `kind` and `type` from the sidecar, and state F11 (the training data of the base model is undisclosed). The report "eval without flagged documents" is dropped as redundant
+      for the current files: flagged near-duplicate documents are zero by group construction (DA-3). If a future build lists DA-3 exceptions, that report returns for them. This is a reading of the DD9 text, which is not
+      edited except for the acceptance mark.
+   e. DA-11 stays NOT STARTED until the owner runs `sha256sum data/cyber_dataset/trackb_cyber_eval.jsonl data/cyber_dataset/trackb_cyber_sft_eval.jsonl data/cyber_dataset/trackb_cyber_meta_eval.jsonl` and the three values
+      equal those in item 2a; the result is then recorded and DA-11 is marked by a separate entry.
+3. DD5 arms, defined (D12 item 3 had accepted them as file combinations). Repetition factor 1 for every file (DD4). A0: `trackb_cyber_sft_train.jsonl`, 2,526 pairs (VERIFIED by `load_pairs`, official-build entry of 2026-12-06 in
+   docs/EXPERIMENTS.md, which also records 896 CWE + 1,630 MITRE train documents). A1: A0 + the contrast file (482 unique pairs at `--repeat 1`, REPORTED F7) = 3,008 pairs, contrast 16.0%. A2: A0 + the refusal file (330 unique pairs at
+   `--repeat 1`, REPORTED F7) + the contrast file = 3,338 pairs, refusal 9.9%, contrast 14.4%, together 24.3%. The totals and shares are arithmetic on those counts and are NOT measured on files: the Track B contrast and
+   refusal files do not exist yet.
+   a. The files for the two generators are built later at `--repeat 1`, by the owner, after a separate approval; this entry does not allow a generator run or a write to `data/`. Their names are decided then. Caution: the
+      DA-8 check of D21 requires that no other `trackb_` file is in the directory, so a `trackb_` prefix for them needs an explicit decision.
+   b. Disjointness of training prompts from the eval prompts is recorded for the contrast generator (DATA.md, VERIFIED 2026-12-02) and NOT recorded for the refusal generator (UNKNOWN). Both are to be tested.
+   c. DA-12 needs a new read-only tool, `scripts/check_arms.py`, that reports per arm: pair count, sha256 of each file, distinct prompts within the arm, prompt overlap between the files, and prompt overlap with
+      `evals/*.jsonl` and with the Track B eval prompts. As a new tool it needs CPU tests and its own DA-10 evidence (it is outside the scope of D22). It is not written yet. DA-12 stays NOT STARTED until the tool is
+      tested and the owner has run it on the real files.
+   d. The thresholds of D15 and D17 are unchanged. They apply only if arms are run, which needs the Phase 1 gate and a new training decision; defining the arms allows no run.
+Not changed by this entry: DA-1 to DA-10 stay met (D16, D17, D19, D21, D22); DA-11 and DA-12 stay NOT STARTED; DD1 and G2 (Q6 first) are unchanged; the design page stays a DRAFT. This entry does not allow training: the
+ROADMAP "Training rule", the Phase 1 gate, the Phase 2 gate and G2 are unchanged.
