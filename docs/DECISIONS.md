@@ -316,3 +316,22 @@ Proposal (assistant, 2026-12-11): the results of the two read-only checks (entry
    project-written Indonesian item is ever added to a Track B file, DA-9 must be evaluated again, the review recorded per item, and a language field added to the sidecar (a new build with new hashes).
 Not changed by this entry: DA-1 to DA-7 stay met (D19, D17, D16); DA-10 stays open (the assistant still has to look for the record of "fails before the change, passes after"); DA-11 waits for DD9; DA-12 waits for
 the arm definitions. DD1, DD8, DD9 and G2 (Q6 first) are unchanged. The design page stays a DRAFT. This entry does not allow training: the ROADMAP "Training rule", the Phase 1 gate, the Phase 2 gate and G2 are unchanged.
+
+## D22 Track B tools: DA-10 marked met for four named tools - ACCEPTED (2026-12-12)
+Proposal (assistant, 2026-12-12): the evidence in the two entries of 2026-12-12 in docs/EXPERIMENTS.md (DA-10 evidence, and DA-10 evidence part 2 with a correction to the first entry), a reading of the criterion, and three options for
+its scope: (a) met for the four Track B tools, with the other scripts named as outside the scope; (b) extend the evidence to the other scripts first; (c) leave open. Owner's answer in session on 2026-12-12: "Saya setuju
+rekomendasi kamu" (option (a)), after the earlier answer of the same day that DA-10 stays open until `train_qlora_sft.py` is mutation tested on the owner's machine.
+1. DA-10 MET, scope: `scripts/diag_mitre_ids.py`, `scripts/build_trackb_cyber_data.py`, `scripts/scan_content_hygiene.py` and `scripts/train_qlora_sft.py`, each with its test file. Evidence (entries of 2026-12-12): each tool and
+   its test file were added in the same commit (7ad27c7, 543b79b, cc5bb93, f851792; owner's read-only `git show`); CPU tests exist and pass on the owner's machine (after the new tests: 152 in the three Track B tool test files,
+   86 in `tests/test_train_qlora_sft.py`, 639 in the suite; owner-run, Python 3.14.4); a mutation run (one operator or constant changed at a time) shows that the tests fail when the tool is changed: `diag_mitre_ids.py` 140 of
+   150 mutants killed after the new tests, `scan_content_hygiene.py` 46 of 51, `build_trackb_cyber_data.py` 141 of 151 (of which 1 is a timeout, see the correction in the second entry), `train_qlora_sft.py` 223 of 227 (owner-run,
+   same result in the assistant's sandbox). The surviving mutants are listed in the entries and none was classified as a defect of a tool.
+2. Reading of "fail before the change and pass after". It is read as: the tests fail when the tool's behaviour is broken, shown by the mutation run, and pass on the tool as committed. It is NOT shown by running the new tests
+   against an older defective version of a tool, which was not done. Level of the results: unit on synthetic data; mock-only for `train_qlora_sft.py` (fake torch, transformers, trl, peft and datasets: the control flow is
+   tested, not the libraries or the GPU path). Mutation testing used the assistant's own harness (not in the repository; sha256 values in the entries); a killed mutant means the test file failed, not that it failed for the right
+   reason, and surviving mutants are not proof of a defect.
+3. Outside this scope (not examined for DA-10): `scripts/format_cyber_sft.py`, `scripts/check_neardup.py`, `scripts/clean_cyber_data.py` and the helper scripts kept outside the repository (`check_mitre_counts.py`,
+   `compare_sft_files.py`, `check_trackb_manifest.py`, `trackb_coverage.py`, `check_batch_masking_cpu.py`). If one of them is to be used for an official Track B build, or a new tool is added, DA-10 is evaluated again for it.
+   The text of the criterion is not changed.
+Not changed by this entry: DA-1 to DA-9 stay met (D19, D17, D16, D21); DA-11 waits for DD9; DA-12 waits for the arm definitions. DD1, DD8, DD9 and G2 (Q6 first) are unchanged. The design page stays a DRAFT. This entry does not
+allow training: the ROADMAP "Training rule", the Phase 1 gate, the Phase 2 gate and G2 are unchanged; the training configuration values pinned by the new tests are a current proposal, not an owner decision.
