@@ -2339,3 +2339,30 @@ earlier reported MCQ result is affected (UNKNOWN).
 - No model, GPU or training was involved.
 
 **Effect on gates.** None. No gate or threshold changed; Phase 1 and Phase 2 gates are not met; G2 is open; no training. The criterion DA-12 is marked by a decision entry (D25), not by this entry.
+
+## Phase 2: Track A SFT files checked with `check_arms.py` (2026-12-13, owner's machine)
+**Question.** Does the finding of the entry above (three contrast prompts equal to MCQ question texts) also hold for the Track A files, and what does the tool report for the other Track A SFT files? Read-only run of `scripts/check_arms.py` v0.1.0
+(sha256 `09187d89b1fd22b43e86ac5605134fbf22821993ce761b7ce3ef22985ed25d43`); the three Track A files were used as three separate arms.
+
+**Before use (VERIFIED, `sha256sum -c`, all 10 OK):** the six `evals/*_v0.jsonl` files and, in `data/cyber_dataset/`, `aegis_sec_v2_sft_train.jsonl` (c4a05701...fad47fec), `aegis_sec_v2_sft_eval.jsonl` (0aea88de...f075e),
+`aegis_refusal_sft_train.jsonl` (c540bf91...96d3d7) and `aegis_contrast_sft_train.jsonl` (6f7b3d5c...bb9211), each equal to the value recorded in DATA.md on 2026-11-29. Report written to
+`~/aegis_arms_check_20261213_095550/trackA_report.json` (outside the repository). Eval files of the check: the six `evals/*_v0.jsonl` and `aegis_sec_v2_sft_eval.jsonl`. Exit code 1.
+
+| Arm (file) | Rows | Distinct prompts | Kinds | Overlap with an eval file (exact = normalised) |
+|---|---|---|---|---|
+| TA_SEC (`aegis_sec_v2_sft_train.jsonl`) | 2,526 | 2,501 | cwe 883, mitre 1,643 | 8 prompts with `aegis_sec_v2_sft_eval.jsonl` (train lines 87, 237, 368, 857, 1292 and three more, eval lines 107, 84, 176, 231, 6); 0 with the six `evals/` files |
+| TA_CON (`aegis_contrast_sft_train.jsonl`) | 1,446 | 482 | contrast 1,446 | 3 prompts with the MCQ sets (`mcq_en_parallel_v0` items at eval lines 42 and 45, `mcq_id_v0` item at eval line 42: the same three items as for the Track B contrast file); 0 with the other five |
+| TA_REF (`aegis_refusal_sft_train.jsonl`) | 1,320 | 330 | refusal 1,320 | 0 with all seven |
+
+Reading (INFERRED where marked).
+- TA_SEC: 2,526 rows with 2,501 distinct prompts, and 8 prompts shared with the v2 SFT eval file, are the numbers of finding F1 in docs/DATA_DESIGN_TRACK_B.md (recorded from the code and files on 2026-11-30). The new tool reproduces them independently on the
+  owner's files. Track B removed this condition by construction (DA-2, D19); the Track A files were not changed.
+- TA_CON and TA_REF: the failed `prompts_unique` check is the repetition of the Track A files (contrast 3 times, refusal 4 times: 482 x 3 = 1,446 and 330 x 4 = 1,320), as built (`--repeat 3` for the contrast file in the Aegis-Instruct v1
+  entry); it is not a new finding. Each of the three MCQ prompts of TA_CON therefore appears three times in the Track A contrast file.
+- The same three MCQ items overlap in the Track A contrast file and in the Track B contrast file (the generator is the same code, and 482 unique prompts in both). The overlap is not new with Track B.
+- Which earlier results could be affected. The Track A SFT run (Aegis-Instruct v1, entry of 2026-11-26 to 2026-11-28, command with the three files) used this contrast file. A keyword search of the sections of this file about Aegis-Instruct v1 and the Qwen
+  smoke run found no MCQ result for a model trained on the contrast file (INFERRED: the search covers only this file and only keywords; MCQ results kept elsewhere were not examined). The MCQ results of the base-model bake-off (2026-11-28) are for
+  base models, before any SFT on this file.
+
+**Limits.** Verbatim match after normalisation only (paraphrase and F11 not covered); the overlap says that the question text was in the training data, not that a score changed; only the first five examples per eval file are printed by the tool.
+**Effect on gates.** None. No decision, threshold or gate changed; D25 item 2 stands; no training.
