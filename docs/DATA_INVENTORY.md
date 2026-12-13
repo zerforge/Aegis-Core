@@ -88,3 +88,13 @@ by this project; it matters for Track B licence terms and for benchmark contamin
 Phase 2 gate (ROADMAP): each source audited per S2/DATA.md; train/eval split, near-duplicate and
 contamination check. Not met: items 1 and 2 are open (upstream commit unknown; owner answers on D-09 and
 D-10); items 3 and 4 are only partly covered, as stated above; items 5 to 7 are release-time or legal items.
+
+Update 2026-12-13 (assistant; nothing above is changed, this note only says what moved since 2026-12-10; the gate stays NOT MET):
+- Item 2 (DATA.md behind the data): DATA.md has entries for D-06 to D-12 and for the Track B files (row D-15), and the owner's answers on D-09 and D-10 were recorded on 2026-12-02. Still not recorded: the scope of the
+  D-09 review and the review state of D-10.
+- Item 3 (near-duplicates): for the Track B SFT data the split is group-aware and DA-3 is marked met (D19; no document pair across the split at Jaccard 0.5 or above, independent check). Still NOT checked for near-duplicates: the
+  Track A corpora (D-01, D-02) and the refusal and contrast data against the other training data. A prompt-level check of the Track A SFT files with `scripts/check_arms.py` (entry of 2026-12-13 in docs/EXPERIMENTS.md) reproduced
+  the known 8 train/eval prompt overlaps of the v2 SFT files (F1).
+- Item 4 (contamination): DA-5 is marked met for the Track B train text (D19), verbatim only. A prompt-level check of the contrast file (Track A and Track B) found three training prompts equal to MCQ question texts (D25 item 2);
+  the refusal file has none. Paraphrase and the pretraining data of the base models (F11) are still not covered.
+- Items 1, 5, 6 and 7 are unchanged (upstream commit, licence mismatch, attribution files, personal data). The manifest still records the upstream commit as UNKNOWN (D21, D23 item 1).
