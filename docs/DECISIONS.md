@@ -373,3 +373,38 @@ rekomendasi kamu", that is option (a) in each of the three blocks, together with
    d. The thresholds of D15 and D17 are unchanged. They apply only if arms are run, which needs the Phase 1 gate and a new training decision; defining the arms allows no run.
 Not changed by this entry: DA-1 to DA-10 stay met (D16, D17, D19, D21, D22); DA-11 and DA-12 stay NOT STARTED; DD1 and G2 (Q6 first) are unchanged; the design page stays a DRAFT. This entry does not allow training: the
 ROADMAP "Training rule", the Phase 1 gate, the Phase 2 gate and G2 are unchanged.
+
+## D24 Track B data design: DA-11 marked met - ACCEPTED (2026-12-13)
+Proposal (assistant, 2026-12-13): mark DA-11 met on the evidence below, with the limits below, or leave it open until a later hash comparison. Owner's answer in session on 2026-12-13: "Saya setuju dengan rencana kamu dan
+rekomendasi kamu", the recommendation being option (a), DA-11 met.
+1. DA-11 MET. Evidence: D23 item 2a records the sha256 of the six `evals/*.jsonl` files and of the three Track B eval files (`trackb_cyber_eval.jsonl`, `trackb_cyber_sft_eval.jsonl`, `trackb_cyber_meta_eval.jsonl`). The owner's
+   `sha256sum` output of 2026-12-12 (the six `evals/` files, tracked in git) and of 2026-12-13 01:47 local time (the three files in `data/cyber_dataset/`, git-ignored), run on the owner's machine, equals the recorded values
+   for all nine files (VERIFIED: command output in the session). No Track B training run is recorded (OBSERVED in docs/EXPERIMENTS.md: the Track B runs recorded so far are dry-runs and load-only checks), so the freeze
+   precedes any Track B training.
+2. Limits. The freeze records hashes and does not prevent edits: the `data/` files are not protected by git, so the protection is a `sha256sum` comparison before every use, and a changed file is handled as in D23 item
+   2b. The criterion shows that the eval files are fixed and recorded, not that their content is right or sufficient. The three Track B hashes were compared at one moment (2026-12-13); they are compared again before
+   any evaluation or training run that uses them.
+Not changed by this entry: DA-1 to DA-10 stay met; DA-12 stays NOT STARTED (needs `scripts/check_arms.py`, D23 item 3c); DD1 and G2 (Q6 first) are unchanged; the design page stays a DRAFT. This entry does not allow
+training: the ROADMAP "Training rule", the Phase 1 gate, the Phase 2 gate and G2 are unchanged.
+
+## D25 Track B mixture arms: DA-12 marked met with a known overlap with the MCQ question texts - ACCEPTED (2026-12-13)
+Proposal (assistant, 2026-12-13): after the first run of `scripts/check_arms.py` (entry of 2026-12-13 in docs/EXPERIMENTS.md) found three contrast training prompts equal to MCQ question texts, three options: (a) keep the check
+strict, report the overlapping MCQ items with every A1/A2 result and mark DA-12 met with that note; (b) change the contrast generator so the three prompts do not occur (a new data decision); (c) leave DA-12 open. Owner's answer in session on
+2026-12-13: "Saya memilih opsi A rekomendasi kamu" (option (a)); he ran the commands for the run (D23 item 3a) himself. Items 1 to 3 follow from that answer. For item 4 the assistant asked separately; the owner answered
+on 2026-12-13: "Ya, saya setuju".
+1. DA-12 MET, with a known overlap. Evidence (entry of 2026-12-13): the arms are the file combinations of D23 item 3, with these counts and shares, all as measured on the owner's files: A0 2,526 pairs (`trackb_cyber_sft_train.jsonl`,
+   sha256 `553b2bc3a0f30e755750915934d74c2237ccfeea7a5de295e91da675d24d0c1a`); A1 3,008 = A0 + `contrast_train.jsonl` (482, 16.0%, sha256 `891a0022ef2e7281576c513d43cab2cd1daa7c9f827995c6966901eeda03223f`); A2 3,338 = A0 +
+   `refusal_train.jsonl` (330, 9.9%, sha256 `10fde2823397fb5f8b836d58b3cb3d071fba727fa8fb78819e3f8d74c500e73e`) + `contrast_train.jsonl` (14.4%). In every arm no prompt is repeated, no prompt has two different responses and no prompt is in
+   two files of the arm. "No row is in two splits" is read as: no training prompt of an arm equals a prompt of `trackb_cyber_sft_eval.jsonl` or of the behavioural sets `benign_heldout_v0`, `gen_id_prompts_v0`, `prompts_v0`,
+   `refusal_heldout_v0` (0 in all arms), and the only overlap with an evaluation file is the one of item 2. The text of the criterion is not changed.
+2. Known overlap, accepted as a condition of item 1. Three prompts of `contrast_train.jsonl` (A1, A2) equal the question text of MCQ items: `mcq_en_parallel_v0` sec-042 and sec-045, `mcq_id_v0` sec-042. Rule for every report that
+   gives an MCQ result for A1 or A2 (and for any other run that uses `contrast_train.jsonl`): the report lists these three items and gives the MCQ score both on all items and without them (English 58 of 60, Indonesian 59 of 60;
+   for an English against Indonesian comparison, the 58 items other than sec-042 and sec-045 in both sets). Results for A0 are not affected by this rule. The thresholds of D15 and D17 are unchanged. If the contrast generator or the MCQ
+   sets change, the check is run again.
+3. Names and place of the arm files. The contrast and refusal files exist only in `~/aegis_arms_check_20261213_095550` (outside the repository and `data/`). Their final names and place are NOT decided by this entry (D23 item 3a: the
+   `trackb_` prefix is excluded by the DA-8 check of D21 unless decided otherwise; the generators require a name ending in `_train.jsonl`). They are rebuilt by the owner from the generator scripts (sha256 in the entry) when a run needs them
+   and compared with the hashes of item 1 before use, as for the eval files (D23 item 2b).
+4. DA-10 extended to `scripts/check_arms.py` v0.1.0 (D22 item 3 required a new evaluation for a new tool), with the same reading and limits as D22 item 2. Evidence (entry of 2026-12-13): the tool and its test file were added in one commit; 70 tests
+   pass on the owner's machine (suite 709); mutation run 88 of 92 killed (owner-run), 4 survivors of the classes listed for DA-10. The text of the criterion is not changed.
+Not changed by this entry: DA-1 to DA-11 stay met; the Phase 1 gate, the Phase 2 gate and G2 (Q6 first) are NOT MET; DD1 and D10 stay PROPOSED; D11 stays load-only. The design page stays a DRAFT. This entry does not allow training:
+the ROADMAP "Training rule", the Phase 1 gate, the Phase 2 gate and G2 are unchanged; the thresholds of D15 and D17 apply only if arms are run, which needs the Phase 1 gate and a new training decision.
