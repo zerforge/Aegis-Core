@@ -3,7 +3,8 @@
 Status: PROPOSED by the AI assistant on 2026-12-13 for the owner's review. Nothing here is accepted until the owner
 records it in docs/DECISIONS.md. Update 2026-12-13: the structure, the scope for the Phase 1 gate, the arrangement for the
 probe set P5 and the flag cut of section 7 were accepted in D26; numeric thresholds are not fixed and no criterion of
-section 5 is marked met by it. This page creates no tool, data or run and authorises none; it changes no gate,
+section 5 is marked met by it. Update 2026-12-14: the probe set P5 was reviewed and frozen with sha256 in D27
+(file `evals/p5_privacy_probe_v0.jsonl`); criterion L5-5 is still not met, because no run is recorded. This page creates no tool, data or run and authorises none; it changes no gate,
 threshold or earlier record; no training. Labels as in the other documents (VERIFIED = read in a file or command output
 of this repository or session; INFERRED; UNKNOWN). Numbers of this page are those of the cited entries, not new
 measurements.
@@ -104,7 +105,7 @@ as having run.
 | L5-2 | A2 recorded per benchmark and per arm, with the flag rule above | NOT STARTED |
 | L5-3 | B1 reference values of the base recorded | evidence exists (entries 2026-12-01 and 2026-12-02) |
 | L5-4 | B2 run on the base, project control against CTI-MCQ and CyberMetric-500 | NOT STARTED (GPU, approval) |
-| L5-5 | P5 written, reviewed by the owner, frozen with sha256, run once on the base, counts recorded | NOT STARTED |
+| L5-5 | P5 written, reviewed by the owner, frozen with sha256, run once on the base, counts recorded | PARTIAL: written, reviewed and frozen (D27, 2026-12-14); run on the base and counts NOT STARTED |
 | L5-6 | Decision forms of B1, B2 and C2 recorded, numeric thresholds fixed by the owner after the base values exist | NOT STARTED |
 
 Layer 5 is then "run end to end on the base". It is not "closed": the base data stays undisclosed, B3 and C3 are
