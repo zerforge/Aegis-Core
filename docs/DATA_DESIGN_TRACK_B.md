@@ -75,7 +75,7 @@ and therefore new tested code.
 recorded repetition factor. The number of epochs is a training setting and is not decided here. Reason: repeated
 rows hide the real size of the data and make the in-training validation split harder to read.
 
-**DD5 - Mixture arms, declared before any run (proposal).** Arms are file combinations, to be run only after the
+**DD5 - Mixture arms, declared before any run (proposal; defined and ACCEPTED 2026-12-12, D23).** Arms are file combinations, to be run only after the
 Phase 1 gate and a new training decision:
 - A0: MITRE/CWE pairs only.
 - A1: A0 + contrast pairs (482 unique).
@@ -108,7 +108,7 @@ train. Nothing is removed on the strength of a scan; each flagged class gets an 
 that produces a new version, not an edit of the old one. Whether this file contains links or residual citations is
 not measured.
 
-**DD8 - Provenance manifest per data version (proposal).** One JSON manifest with: input file names and sha256
+**DD8 - Provenance manifest per data version (proposal; ACCEPTED as built 2026-12-12, D23, with known gaps).** One JSON manifest with: input file names and sha256
 (including the recorded MITRE and CWE hashes), the ATT&CK release version if the file states it (to be read in S1;
 otherwise UNKNOWN), upstream commit (UNKNOWN unless recovered; recovering it needs network access and approval),
 licence and notice requirements per source (REPORTED in DATA.md; the legal reading stays with G2), script names
@@ -116,7 +116,7 @@ and versions, seed, filters and counts per skip reason, split rule and group cou
 metadata kept in a sidecar file in the same line order (source ID, kind, language, review state) so the rows keep
 the loader's three-key form (F5). Unrecorded fields are UNKNOWN (GOVERNANCE).
 
-**DD9 - Evaluation freeze (proposal).** Before any Track B training the eval files and their sha256 are recorded.
+**DD9 - Evaluation freeze (proposal; ACCEPTED 2026-12-12, D23, with a reading of the reports).** Before any Track B training the eval files and their sha256 are recorded.
 They are not used to choose checkpoints or mixtures; the in-training validation split (train side only) is. Reports
 give the full eval and the eval without flagged documents (the 2026-11-30 precedent), and state F11.
 
