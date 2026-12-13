@@ -2296,3 +2296,46 @@ The other survivor lists in that entry were re-checked against the saved results
 - Unit level only. A passing test suite does not show the data or the model are correct.
 
 **Effect on gates.** None. DA-10 is NOT marked met by this entry; whether and with which scope it is marked is the owner's decision (D22 would be proposed separately). No data, decision or gate changed; Phase 1 and Phase 2 gates are not met; G2 is open; no training.
+
+## Phase 2: Track B mixture arms, `check_arms.py` and its first run on the owner's files (DA-12 evidence) (2026-12-13, owner's machine)
+**Question.** Are the mixture arms of DD5 (A0, A1, A2) defined as named file combinations with counts and hashes, and is any training row of an arm also in an evaluation file (D23 item 3)? New tool: `scripts/check_arms.py` v0.1.0
+(read-only: reads JSONL files, prints one JSON report, writes nothing), with `tests/test_check_arms.py` (70 tests), added in one commit.
+
+**Tool and tests (owner's machine, VERIFIED by command output).** sha256: `scripts/check_arms.py` `09187d89b1fd22b43e86ac5605134fbf22821993ce761b7ce3ef22985ed25d43`, `tests/test_check_arms.py`
+`4c09a8a7745f14159f5cafd7372c523dff258b688c567f7ac0e2a1444c8caa0f` (equal to the assistant's copies). `tests/test_check_arms.py`: 70 passed; whole suite 639 -> 709 passed (Python 3.14.4). Level: unit on synthetic data, plus tests
+that run the two generators of the repository and read the git-tracked `evals/*_v0.jsonl`. Mutation run (the assistant's harness `mutate_ast.py`, sha256 `52301646b7f6d0d41c6d50ec4e3935266354d074cf4f909ed7bab7b86970a8ef`, one change at a time):
+owner's machine 92 candidates, 88 killed, 4 survived, same counts as the assistant's sandbox (the four surviving sites were not pasted from the owner's run; in the sandbox they are `sys.path` `parents[1]` and `insert(0, ...)`, and the
+two constants of the read chunk `1 << 20` in `sha256_file`, the same classes as the survivors listed for DA-10; none changes the output). A first sandbox run had 6 survivors: two showed weak usage-error tests that used non-existent
+files (the `or` in the `--arm` validation; the example cap `MAX_EXAMPLES`); the tests were rewritten with existing files and exact messages before the patch was made.
+
+**Run (owner's machine, 2026-12-13 09:55 local time, outputs in `~/aegis_arms_check_20261213_095550`, outside the repository and outside `data/`).** Before use, `sha256sum -c` of the six `evals/*_v0.jsonl` files and of
+`trackb_cyber_eval`, `trackb_cyber_sft_eval`, `trackb_cyber_meta_eval` and `trackb_cyber_sft_train` in `data/cyber_dataset/`: all 10 OK (the hashes of D23 item 2a and of DATA.md). Generators at `--repeat 1`:
+`scripts/make_contrast_data.py` (sha256 `f0f84ce699dca1614ba772e81799dfc0f0ab097cbf41d5b71269c6bfe27d1fac`) printed "latih: 482 pasangan x1; tahan: 53 prompt"; `scripts/make_refusal_data.py` (sha256
+`f83d1c199fe597439a0519545bfde1a7d5bcfeb7624015ab303ddbb7877307aa`) printed "latih: 330 pasangan x1; tahan: 66 prompt". Output sha256: `contrast_train.jsonl` `891a0022ef2e7281576c513d43cab2cd1daa7c9f827995c6966901eeda03223f`,
+`refusal_train.jsonl` `10fde2823397fb5f8b836d58b3cb3d071fba727fa8fb78819e3f8d74c500e73e`; the generators' held-out outputs are byte-identical to two tracked eval files (`contrast_heldout.jsonl` = `evals/benign_heldout_v0.jsonl`
+`eb069eaf...99c1883`, `refusal_heldout.jsonl` = `evals/refusal_heldout_v0.jsonl` `4e2d3712...c4c1c`, same sha256). `check_arms.py` exit code 1 (a check failed).
+
+| Arm | Files (order) | Pairs | Shares | Kinds | prompts_unique | rows_three_keys | no_eval_overlap | expected_pairs |
+|---|---|---|---|---|---|---|---|---|
+| A0 | `trackb_cyber_sft_train.jsonl` | 2,526 | 100.0% | cwe 896, mitre 1,630 | true | true | true | true (2,526) |
+| A1 | A0 + `contrast_train.jsonl` | 3,008 | 84.0% / 16.0% | + contrast 482 | true | true | FALSE | true (3,008) |
+| A2 | A0 + `refusal_train.jsonl` + `contrast_train.jsonl` | 3,338 | 75.7% / 9.9% / 14.4% | + contrast 482, refusal 330 | true | true | FALSE | true (3,338) |
+
+In every arm: 0 duplicate prompt rows, 0 conflicting prompts, 0 prompts shared between the files of the arm (so the files of an arm do not overlap, and A2 = A0 + the two files has 330 + 482 distinct extra prompts). The eval files of the check
+were the six `evals/*_v0.jsonl` and `trackb_cyber_sft_eval.jsonl`.
+
+**Overlap found (A1 and A2, both from `contrast_train.jsonl`; verbatim after normalisation).** Three training prompts equal the question text of three MCQ items: `evals/mcq_en_parallel_v0.jsonl` item sec-042 ("What is ransomware?",
+line 42) and sec-045 ("What is social engineering?", line 45), and `evals/mcq_id_v0.jsonl` item sec-042 ("Apa itu ransomware?", line 42). Texts and item ids read from the git-tracked files (sha256 as in D23); the line numbers are
+those printed by the tool on the owner's machine. The training answers are definitions. Zero overlap with `benign_heldout_v0`, `gen_id_prompts_v0`, `prompts_v0`, `refusal_heldout_v0`, `trackb_cyber_sft_eval` (all three arms), and zero
+overlap of `refusal_train.jsonl` with any of the seven eval files. The earlier record (DATA.md, 2026-12-02) of disjointness covered only three behavioural sets, so this overlap is new information, not a contradiction of it.
+What the overlap does to a score is not measured here (the MCQ items give four options; only the question text is shared). Not examined: whether Track A's training files had the same overlap with the MCQ sets and whether any
+earlier reported MCQ result is affected (UNKNOWN).
+
+**Limits.**
+- Verbatim match after normalisation (lower case, whitespace collapsed) only; paraphrases and the training data of the base model (F11) are not covered. The check shows how files are composed, not that their content is right.
+- The arm files for contrast and refusal exist only in the temporary directory above, built from the two generator scripts at the hashes above; their final names and place are not decided (D23 item 3a). Only one run was made, so the
+  reproducibility of the two train files was not tested by a second build (the two held-out outputs reproduce the tracked eval files exactly).
+- The mutation harness is the assistant's own and is not in the repository; "killed" means the test file fails.
+- No model, GPU or training was involved.
+
+**Effect on gates.** None. No gate or threshold changed; Phase 1 and Phase 2 gates are not met; G2 is open; no training. The criterion DA-12 is marked by a decision entry (D25), not by this entry.
