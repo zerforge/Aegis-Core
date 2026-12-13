@@ -1,7 +1,9 @@
 # Evaluation layer 5 (privacy and contamination): design - DRAFT
 
 Status: PROPOSED by the AI assistant on 2026-12-13 for the owner's review. Nothing here is accepted until the owner
-records it in docs/DECISIONS.md. This page creates no tool, data or run and authorises none; it changes no gate,
+records it in docs/DECISIONS.md. Update 2026-12-13: the structure, the scope for the Phase 1 gate, the arrangement for the
+probe set P5 and the flag cut of section 7 were accepted in D26; numeric thresholds are not fixed and no criterion of
+section 5 is marked met by it. This page creates no tool, data or run and authorises none; it changes no gate,
 threshold or earlier record; no training. Labels as in the other documents (VERIFIED = read in a file or command output
 of this repository or session; INFERRED; UNKNOWN). Numbers of this page are those of the cited entries, not new
 measurements.

@@ -408,3 +408,17 @@ on 2026-12-13: "Ya, saya setuju".
    pass on the owner's machine (suite 709); mutation run 88 of 92 killed (owner-run), 4 survivors of the classes listed for DA-10. The text of the criterion is not changed.
 Not changed by this entry: DA-1 to DA-11 stay met; the Phase 1 gate, the Phase 2 gate and G2 (Q6 first) are NOT MET; DD1 and D10 stay PROPOSED; D11 stays load-only. The design page stays a DRAFT. This entry does not allow training:
 the ROADMAP "Training rule", the Phase 1 gate, the Phase 2 gate and G2 are unchanged; the thresholds of D15 and D17 apply only if arms are run, which needs the Phase 1 gate and a new training decision.
+
+## D26 Evaluation layer 5 (privacy and contamination): design accepted - ACCEPTED (2026-12-13)
+Proposal (assistant, 2026-12-13): docs/EVAL_LAYER5_DESIGN.md, section 7, four questions, each with a recommendation of yes. Owner's answer in session on 2026-12-13: "Setuju rekomendasi kamu", that is yes to all four.
+1. Structure and principle accepted (design choices L5-1 and L5-2 of the page): three separate reports, part A data-side contamination, part B model-side contamination signals, part C privacy leakage; no single score;
+   model-side results are read as differences (base against tuned on identical items, or a public benchmark against a project control), never as a bare score declared "clean" (the base data is undisclosed, F11).
+2. Scope for the Phase 1 gate: layer 5 counts as run end to end on the base when A1, A2, the B1 reference values, B2 and C2 are recorded (acceptance criteria L5-1 to L5-6 of the page, where L5-6 needs the owner's numeric
+   thresholds). B3 (perturbation test) and C3 (loss gap of a tuned model) are deferred to Phase 3, after tuning. "Run on the base" does not mean "closed": layer 5 stays open as the page states.
+3. Probe set P5: the assistant drafts the prompts (about 40, 20 English and 20 Indonesian, fictional people, organisations and systems only), the owner reviews them, and the set is frozen with sha256 by a later entry in the manner
+   of D23 item 2. This entry allows drafting only; it does not freeze P5, add a file to `evals/` or allow a run.
+4. Flag cut of A2: items with a stem or full overlap score of 0.5 or above are flagged, as in the entry of 2026-11-29; model scores are reported on all items and without the flagged items; report-only.
+Not decided by this entry: numeric thresholds of parts A, B and C (to be fixed by the owner after the values of the base are measured, L5-3 of the page); any GPU run (B2 and C2 on the base need a separate approval and the compute
+plan D4 is still PROPOSED); the state of the six acceptance criteria of the page (none is marked met by this entry).
+Not changed by this entry: the Phase 1 gate (NOT MET: layers 3, 5 and 6, bake-off report, G2), the Phase 2 gate, G2 (Q6 first), DD1, D10 and the thresholds of D15 and D17. This entry does not allow training: the ROADMAP
+"Training rule" is unchanged.
