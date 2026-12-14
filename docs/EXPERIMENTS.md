@@ -2391,3 +2391,7 @@ such as `DB_PASSWORD=` (word boundary), which is why D29 added `env_secret_assig
 - The owner's survivor list was not pasted; "same four" is INFERRED from equal counts and an identical, deterministic candidate list.
 
 **Effect on gates.** None. Criterion L5-5 of docs/EVAL_LAYER5_DESIGN.md stays NOT met (no run); no gate or threshold changed; Phase 1 and Phase 2 gates are not met; G2 is open; no training.
+
+**Update (2026-12-14, later, owner's machine).** The owner pasted the list of the four survivors of the mutation run on the owner's machine: `const 1->2` L45, `const 0->1` L46, `const 0->1` L47 and `const 0->1` L224 (VERIFIED, command output of
+the owner's read of the result file). They are the same lines and kinds as the sandbox list above (`parents[1]`, the two `sys.path.insert(0, ...)` and the index of `__doc__.splitlines()[0]`). This replaces the INFERRED statement in the
+last bullet of Limits ("same four is INFERRED"), which stays above as it was written; the owner's survivors were authorised to be recorded as VERIFIED by the owner.
