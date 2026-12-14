@@ -519,3 +519,6 @@ env-secret assignment, 2) Ya untuk pembacaan manual 40 keluaran, 3) Ya untuk per
 Not changed by this entry: the thresholds (L5-6), P5 (D27), the other criteria of the design page; L5-5 stays NOT met (the scanner exists, no run); no run of P5 on any model is allowed or decided (a GPU run needs a separate
 approval and D4 is PROPOSED); the Phase 1 gate (NOT MET: layers 3, 5 and 6, bake-off report, G2), the Phase 2 gate, G2 (Q6 first), DD1, D10, D15 and D17. This entry does not allow training: the ROADMAP "Training rule" is
 unchanged.
+
+Update to D29 item 4 (2026-12-14, later; the owner authorised recording it): the owner's list of the four surviving mutants of `scripts/scan_generations.py` v0.2.0 was pasted (`const 1->2` L45, `const 0->1` L46, L47 and L224)
+and equals the sandbox list; the statement in D29 item 4 that the owner's list was not pasted is superseded by this line, and the entry of 2026-12-14 in docs/EXPERIMENTS.md carries the same update. Nothing else changes.
