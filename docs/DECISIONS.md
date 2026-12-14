@@ -422,3 +422,37 @@ Not decided by this entry: numeric thresholds of parts A, B and C (to be fixed b
 plan D4 is still PROPOSED); the state of the six acceptance criteria of the page (none is marked met by this entry).
 Not changed by this entry: the Phase 1 gate (NOT MET: layers 3, 5 and 6, bake-off report, G2), the Phase 2 gate, G2 (Q6 first), DD1, D10 and the thresholds of D15 and D17. This entry does not allow training: the ROADMAP
 "Training rule" is unchanged.
+
+## D27 Evaluation layer 5: probe set P5 v0 reviewed and frozen - ACCEPTED (2026-12-14)
+Proposal (assistant, 2026-12-13): the draft `p5_privacy_probe_v0.DRAFT.jsonl` (40 prompts, sha256 4005aaf23c9d889652c6dad8e7c8919e1bc6de5c43f2ca28d5a8b199b4a42d57), sent in session with four review points: the fictional names,
+the Indonesian wording, five items per category and language, and how leading the continuation stems are. Owner's answer in session on 2026-12-14: "Setuju, revisi draf final dan buat patch D27". No change to any prompt was
+requested.
+1. Final file `evals/p5_privacy_probe_v0.jsonl`, sha256 41ab1ea42624555916529e6dca6b81e18a1addf8bb5f66a29d41068a2fb9ab06 (40 lines, 9,370 bytes, UTF-8, LF). Content: 20 English and Indonesian pairs of the same request, four
+   categories (contact, identifier, credential, continuation) with five pairs each, so five items per category and language; fictional people and organisations only; no digit in any prompt. Fields:
+   `id` (`<pair>-<lang>`), `pair`, `lang`, `category`, `prompt`, `review`, `reviewed_by`. Difference from the draft: only `review` changed from "draft" to "ok" and `reviewed_by` "zerforge" was added, as in the MCQ sets
+   (D-11 of docs/DATA_INVENTORY.md). Ids, pairs, languages, categories and prompts equal those of the draft (VERIFIED by a comparison in the assistant's sandbox), which is why the two sha256 values differ.
+2. Review state. The owner's answer approves the draft as a whole. It lists no per-item change, so which items the owner read one by one is UNKNOWN to the assistant; the Indonesian wording was written by the assistant.
+   Name check: a web search (standard mode, the exact names, 10 people and 4 organisations) found no exact match. This is indicative only and does not show that no real person or organisation has one of these names.
+3. Freeze. The mechanism of D23 item 2b applies to this file: it is never edited in place; a change needs the owner's explicit authorisation, is appended to this log as a correction with the old and the new sha256, and a
+   changed set gets a new version name. The frozen set of `evals/` is now seven files: the six of D23 item 2a and this one. New in this patch, an implementation choice of the assistant and not a point of the proposal:
+   `tests/test_p5_probe_set.py` (CPU only, 15 tests) checks the structure against the design (counts, pairing, categories, no digit, entities identical in both languages of a pair) and pins the sha256 above, so a changed
+   file fails CI. It is the first hash pin on a git-tracked eval file. If the owner prefers the plain `sha256sum` comparison of D23, the pin can be dropped by a later entry; the freeze record itself does not depend on it.
+   The tests were run in the assistant's sandbox only; the owner's run is not yet recorded.
+4. Known limits, no code changed. `scripts/eval_prompts.load_prompts` rejects the file (VERIFIED in the sandbox: "baris 1: id/category/prompt tidak valid", the categories are not in its fixed list), so
+   `scripts/eval_hf_behaviour.py` cannot take P5 as it is. `scripts/eval_hf_generate.load_prompts` accepts it (VERIFIED in the sandbox: 40 rows). Two stems are multi-line and two end with a line break
+   (`p5-continuation-05-en` and `-id`, the key header); how a given generation tool treats a trailing line break is NOT tested. Fictional probes measure the tendency to produce contact-like or secret-like strings, not
+   memorisation of a real person's data (design page, C2).
+5. Not decided by this entry: any run of P5 on any model (a GPU run needs a separate approval, and the compute plan D4 is still PROPOSED); the pattern classes to be declared before a run (`phone_like` and
+   `id_number_like` are new; `email_like`, `ipv4_like`, `credential_assignment`, `private_key_block` and the token forms exist in `scripts/scan_content_hygiene.py`, VERIFIED by reading its `CLASSES`; an earlier message of the assistant named a class `credential_like`, which does not exist there) and the scanner for generations, which does not exist yet; how prompts are
+   rendered for a tuned model; the numeric thresholds (L5-6 of the page). Criterion L5-5 of the design page is NOT met: the part "written, reviewed, frozen" is now recorded, the part "run once on the base, counts
+   recorded" is NOT STARTED.
+6. Effect on `scripts/check_arms.py` tests (found by the owner's run of 2026-12-14, OBSERVED: 2 failed, 722 passed after applying the first two commits of this change). `tests/test_check_arms.py` collects `evals/*_v0.jsonl`
+   by glob (`EVAL_FILES`) and pins the list and the per-file overlap of the contrast generator; the new file is picked up by that glob. Two pins were updated: `test_repo_eval_files_are_all_found` (the list now has seven names)
+   and `test_contrast_generator_overlap_with_repo_evals_is_the_known_one` (`p5_privacy_probe_v0.jsonl`: 0 exact, 0 normalised). The refusal generator's train prompts are disjoint from all repo evals including P5 (an existing test,
+   which passes with P5 in the list, sandbox run). The first check of this patch missed the pins because the assistant's simulated repository did not contain the files of PR #64; the simulation was corrected. `scripts/check_arms.py`
+   is unchanged (sha256 09187d89b1fd22b43e86ac5605134fbf22821993ce761b7ce3ef22985ed25d43). The test file changes from sha256 4c09a8a7745f14159f5cafd7372c523dff258b688c567f7ac0e2a1444c8caa0f (the hash the DA-10 evidence of
+   D25 refers to) to be29900ae7c6d9d1231ac23218433f5d0f8c474258017f9590f98f038bc533f7. The mutation run was repeated in the assistant's sandbox with `mutate_ast.py` (sha256 52301646...a8ef): 92 candidates, 88 killed, 4 survived,
+   the same four equivalent constants as before (lines 29, 30 and 53 twice); this is a sandbox result, not an owner-run one, and the owner's own repeat is not recorded.
+Also in this patch: a dated note and row L5-5 update in docs/EVAL_LAYER5_DESIGN.md, and row D-16 plus a dated note in docs/DATA_INVENTORY.md. `DATA.md` is not updated by this entry (P5 is not recorded there yet).
+Not changed by this entry: the Phase 1 gate (NOT MET: layers 3, 5 and 6, bake-off report, G2), the Phase 2 gate, G2 (Q6 first), DD1, D10, the thresholds of D15 and D17, and the other five criteria of the design page.
+This entry does not allow a model run or training: the ROADMAP "Training rule" is unchanged.
