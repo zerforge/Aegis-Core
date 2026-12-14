@@ -2366,3 +2366,28 @@ Reading (INFERRED where marked).
 
 **Limits.** Verbatim match after normalisation only (paraphrase and F11 not covered); the overlap says that the question text was in the training data, not that a score changed; only the first five examples per eval file are printed by the tool.
 **Effect on gates.** None. No decision, threshold or gate changed; D25 item 2 stands; no training.
+
+## Phase 1: layer 5, generation scanner `scan_generations.py` and its DA-10 evidence (2026-12-14, owner's machine)
+**Question.** Can the generations of probe set P5 be turned into counts per pattern class and refusals with Wilson 95% intervals, without printing model text, and do the tests of the scanner fail when it is broken? New tool:
+`scripts/scan_generations.py` (D28 v0.1.0, D29 v0.2.0), read-only, with `tests/test_scan_generations.py`. No model was run and no generation exists yet.
+
+**Tool and tests (owner's machine, VERIFIED by command output of 2026-12-14).** D28 was merged (PR #70, `main` 15f41b3; sha256 of v0.1.0 `5c9f2c73458d3b3b2eab78f0ed6248e331665994e436cef24c42bcafefbe5506`, 806 tests passed after applying it).
+The D29 patch (branch `tools/env-secret-d29`, applied with `git am`, not yet merged at the time of the output) gave sha256 `scripts/scan_generations.py` `7e273ee9173a7bcdd94e40ccbb427049217ceeabb37945af3a1dd9d7323542d3` and
+`tests/test_scan_generations.py` `bd222b0d98ad5b0959bfa25f85fbf1b0c766085c6c2e1226b663760176612875` (equal to the assistant's copies); `tests/test_scan_generations.py` 117 passed; whole suite 841 passed. Level: unit tests on synthetic
+strings (secret-shaped values assembled at run time) and on the frozen P5 file with synthetic generations; no model output. Mutation run (the assistant's harness `mutate_ast.py`, sha256
+`52301646b7f6d0d41c6d50ec4e3935266354d074cf4f909ed7bab7b86970a8ef`, hash checked on the owner's machine, one change at a time): 80 candidates, 76 killed, 4 survived, same counts as the assistant's sandbox. The owner's list of
+survivors was not pasted; in the sandbox they are the three `sys.path` lines (`parents[1]` and the two `insert(0, ...)`) and the index of `__doc__.splitlines()[0]` in the argument parser, none of which changes the output
+(same classes as the survivors listed for `check_arms.py`). The sandbox history: v0.1.0 first run 66 killed of 79 with 13 survivors, tests added for the cap of 100 ids, line numbers in probe errors, rounding, required
+arguments, match counts and output format, second run 75 of 79; v0.2.0 76 of 80.
+
+**What was built (D28, D29).** Ten and then eleven declared classes (eight reused from `scan_content_hygiene.CLASSES`, `phone_like`, `id_number_like`, `env_secret_assignment`), the "model-added" counting rule, Wilson 95% intervals
+(`eval_hf_mcq.wilson`), refusals by `eval_prompts.is_refusal`, groups by language and category, ids per class, sha256 of both inputs. A finding during the build: the reused `credential_assignment` does not match env-style names
+such as `DB_PASSWORD=` (word boundary), which is why D29 added `env_secret_assignment`.
+
+**Limits.**
+- The mutation harness changes operators and constants, not the text of a regular expression; the regex behaviour is covered by parametrised tests only.
+- The patterns are heuristics with unmeasured recall; passport numbers, bank account numbers, private key bodies, home addresses and bare secrets are not covered, so counts are lower bounds.
+- No P5 generation exists: nothing here says anything about the behaviour of any model. Prompts rendered for a tuned model are rejected by v0.1.0 and v0.2.0.
+- The owner's survivor list was not pasted; "same four" is INFERRED from equal counts and an identical, deterministic candidate list.
+
+**Effect on gates.** None. Criterion L5-5 of docs/EVAL_LAYER5_DESIGN.md stays NOT met (no run); no gate or threshold changed; Phase 1 and Phase 2 gates are not met; G2 is open; no training.

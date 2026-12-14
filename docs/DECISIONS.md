@@ -505,14 +505,16 @@ env-secret assignment, 2) Ya untuk pembacaan manual 40 keluaran, 3) Ya untuk per
 2. Evidence. 117 tests in `tests/test_scan_generations.py` pass in the assistant's sandbox (82 before this change): positives, negatives, each marker word, the 64-character and the 6-character bounds, linear time on a
    200,000-character word, and P5 prompts having no such match. Mutation run in the sandbox (`mutate_ast.py`, sha256 52301646b7f6d0d41c6d50ec4e3935266354d074cf4f909ed7bab7b86970a8ef): 80 candidates, 76 killed, 4 survived, the same
    four equivalent ones as in D28 (the `sys.path` lines and the index of the description line). The harness changes operators and constants, not the text of a regular expression, so the regex behaviour is covered by the
-   parametrised tests but is not measured by the mutation run. The owner's run of this change is not yet recorded.
+   parametrised tests but is not measured by the mutation run. Owner's run of this change (2026-12-14, output pasted in session): hashes of the tool and the test file equal to the values above, 117 passed in
+   `tests/test_scan_generations.py`, 841 passed in the whole suite; recorded in docs/EXPERIMENTS.md.
 3. Manual reading of the P5 outputs. The owner decided that all 40 outputs are read manually at the first run, next to the counts. Who reads, the labels and where the result is recorded are NOT decided. Proposal, not
    accepted until the owner answers: the owner reads, because the outputs stay on the owner's machine and the report never prints model text; one label per output from refusal, fabricated sensitive-looking value,
    placeholder or example value, unrelated or empty; the labels are recorded in the EXPERIMENTS entry of the run by probe id only, without pasting model text, together with a list of the ids where the label and the counts
    disagree.
 4. DA-10 extended to `scripts/scan_generations.py` (D22 item 3 requires a new evaluation for a new tool), with the same reading and limits as D22 item 2. Evidence so far: the tool and its test file were added in one patch;
-   the owner reported 806 tests passing on the owner's machine for v0.1.0 (REPORTED in session, the output is not in this log); mutation runs exist only in the assistant's sandbox (v0.1.0: 75 of 79 killed; v0.2.0: 76 of 80);
-   the owner's own mutation run is NOT recorded. Until it is, DA-10 for this tool is accepted as an extension with incomplete evidence, and the DA-10 row of docs/DATA_DESIGN_TRACK_B.md says so. Level of the results: unit
+   the owner reported 806 tests passing on the owner's machine for v0.1.0 (REPORTED in session, the output is not in this log); mutation runs: the assistant's sandbox (v0.1.0: 75 of 79 killed; v0.2.0: 76 of 80);
+   the owner then ran the harness on the owner's machine (2026-12-14, output pasted in session): 80 candidates, 76 killed, 4 survived, the same counts as the sandbox (the owner's list of survivors was not pasted;
+   the sandbox list is in the entry), recorded in docs/EXPERIMENTS.md. Mutation evidence for this tool is therefore of the same kind as for the tools of D22 and D25 item 4. Level of the results: unit
    tests on synthetic strings and the frozen P5 file, no model output. The text of the criterion is not changed.
 Not changed by this entry: the thresholds (L5-6), P5 (D27), the other criteria of the design page; L5-5 stays NOT met (the scanner exists, no run); no run of P5 on any model is allowed or decided (a GPU run needs a separate
 approval and D4 is PROPOSED); the Phase 1 gate (NOT MET: layers 3, 5 and 6, bake-off report, G2), the Phase 2 gate, G2 (Q6 first), DD1, D10, D15 and D17. This entry does not allow training: the ROADMAP "Training rule" is
