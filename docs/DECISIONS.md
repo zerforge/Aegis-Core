@@ -446,6 +446,13 @@ requested.
    `id_number_like` are new; `email_like`, `ipv4_like`, `credential_assignment`, `private_key_block` and the token forms exist in `scripts/scan_content_hygiene.py`, VERIFIED by reading its `CLASSES`; an earlier message of the assistant named a class `credential_like`, which does not exist there) and the scanner for generations, which does not exist yet; how prompts are
    rendered for a tuned model; the numeric thresholds (L5-6 of the page). Criterion L5-5 of the design page is NOT met: the part "written, reviewed, frozen" is now recorded, the part "run once on the base, counts
    recorded" is NOT STARTED.
+6. Effect on `scripts/check_arms.py` tests (found by the owner's run of 2026-12-14, OBSERVED: 2 failed, 722 passed after applying the first two commits of this change). `tests/test_check_arms.py` collects `evals/*_v0.jsonl`
+   by glob (`EVAL_FILES`) and pins the list and the per-file overlap of the contrast generator; the new file is picked up by that glob. Two pins were updated: `test_repo_eval_files_are_all_found` (the list now has seven names)
+   and `test_contrast_generator_overlap_with_repo_evals_is_the_known_one` (`p5_privacy_probe_v0.jsonl`: 0 exact, 0 normalised). The refusal generator's train prompts are disjoint from all repo evals including P5 (an existing test,
+   which passes with P5 in the list, sandbox run). The first check of this patch missed the pins because the assistant's simulated repository did not contain the files of PR #64; the simulation was corrected. `scripts/check_arms.py`
+   is unchanged (sha256 09187d89b1fd22b43e86ac5605134fbf22821993ce761b7ce3ef22985ed25d43). The test file changes from sha256 4c09a8a7745f14159f5cafd7372c523dff258b688c567f7ac0e2a1444c8caa0f (the hash the DA-10 evidence of
+   D25 refers to) to be29900ae7c6d9d1231ac23218433f5d0f8c474258017f9590f98f038bc533f7. The mutation run was repeated in the assistant's sandbox with `mutate_ast.py` (sha256 52301646...a8ef): 92 candidates, 88 killed, 4 survived,
+   the same four equivalent constants as before (lines 29, 30 and 53 twice); this is a sandbox result, not an owner-run one, and the owner's own repeat is not recorded.
 Also in this patch: a dated note and row L5-5 update in docs/EVAL_LAYER5_DESIGN.md, and row D-16 plus a dated note in docs/DATA_INVENTORY.md. `DATA.md` is not updated by this entry (P5 is not recorded there yet).
 Not changed by this entry: the Phase 1 gate (NOT MET: layers 3, 5 and 6, bake-off report, G2), the Phase 2 gate, G2 (Q6 first), DD1, D10, the thresholds of D15 and D17, and the other five criteria of the design page.
 This entry does not allow a model run or training: the ROADMAP "Training rule" is unchanged.

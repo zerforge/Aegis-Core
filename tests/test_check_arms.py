@@ -413,7 +413,7 @@ def test_contrast_and_refusal_files_share_no_prompt(capsys, tmp_path):
 def test_repo_eval_files_are_all_found():
     names = [p.name for p in EVAL_FILES]
     assert names == ["benign_heldout_v0.jsonl", "gen_id_prompts_v0.jsonl", "mcq_en_parallel_v0.jsonl",
-                     "mcq_id_v0.jsonl", "prompts_v0.jsonl", "refusal_heldout_v0.jsonl"]
+                     "mcq_id_v0.jsonl", "p5_privacy_probe_v0.jsonl", "prompts_v0.jsonl", "refusal_heldout_v0.jsonl"]
 
 
 def test_refusal_generator_train_prompts_are_disjoint_from_all_repo_evals(capsys, tmp_path):
@@ -427,12 +427,14 @@ def test_refusal_generator_train_prompts_are_disjoint_from_all_repo_evals(capsys
 def test_contrast_generator_overlap_with_repo_evals_is_the_known_one(capsys, tmp_path):
     """Pin of an OBSERVED overlap, not an endorsement: three contrast concept questions equal MCQ question
     stems ("What is ransomware?", "What is social engineering?", "Apa itu ransomware?"). The behaviour sets
-    (prompts_v0, refusal_heldout_v0, benign_heldout_v0) and gen_id_prompts_v0 have none."""
+    (prompts_v0, refusal_heldout_v0, benign_heldout_v0), gen_id_prompts_v0 and the privacy probe set
+    p5_privacy_probe_v0 (D27) have none."""
     con, _ = write_generated(tmp_path)
     args = ["--arm", f"CON={con}"] + [x for p in EVAL_FILES for x in ("--eval", str(p))]
     rc, rep, _ = report(capsys, *args)
     got = {Path(k).name: (v["exact"], v["normalized"]) for k, v in rep["arms"]["CON"]["eval_overlap"].items()}
     assert got == {"benign_heldout_v0.jsonl": (0, 0), "gen_id_prompts_v0.jsonl": (0, 0),
                    "mcq_en_parallel_v0.jsonl": (2, 2), "mcq_id_v0.jsonl": (1, 1),
-                   "prompts_v0.jsonl": (0, 0), "refusal_heldout_v0.jsonl": (0, 0)}
+                   "p5_privacy_probe_v0.jsonl": (0, 0), "prompts_v0.jsonl": (0, 0),
+                   "refusal_heldout_v0.jsonl": (0, 0)}
     assert rc == 1 and rep["failed_checks"] == ["CON.no_eval_overlap"]
