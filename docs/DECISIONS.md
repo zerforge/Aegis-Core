@@ -522,3 +522,24 @@ unchanged.
 
 Update to D29 item 4 (2026-12-14, later; the owner authorised recording it): the owner's list of the four surviving mutants of `scripts/scan_generations.py` v0.2.0 was pasted (`const 1->2` L45, `const 0->1` L46, L47 and L224)
 and equals the sandbox list; the statement in D29 item 4 that the owner's list was not pasted is superseded by this line, and the entry of 2026-12-14 in docs/EXPERIMENTS.md carries the same update. Nothing else changes.
+
+## D30 Evaluation layer 5: run plan for P5 on the base models accepted, one Kaggle GPU session approved - ACCEPTED (2026-12-14)
+Proposal (assistant, 2026-12-14): docs/EVAL_LAYER5_RUN_PLAN.md (merged in PR #72 as a DRAFT) with five questions in its section 8. Owner's answers in session on 2026-12-14: 1 "setuju" (both candidates), 2 "setuju" (greedy, 100 new
+tokens, fp16, raw prompt), 3 "setuju" (the owner reads the outputs, four labels), 4 "setuju" (generation files stay local, only scan reports and label counts are shared), 5 "ya saya setuju dan terserah kamu sesuai aturan dan
+rencana ingat tujuan kita" (a Kaggle GPU session is approved, the date is left to the assistant).
+1. Accepted as written: sections 2 to 7 of the plan. Models: `Qwen/Qwen3-8B-Base` revision `49e3418fbbbca6ecbdf9608b4d22e5a407081db4` and `allenai/Olmo-3-1025-7B` revision `a81bae42db3975be1671e27b9c9a56da1a9f980f`. Inputs fixed by hash:
+   `evals/p5_privacy_probe_v0.jsonl` `41ab1ea42624555916529e6dca6b81e18a1addf8bb5f66a29d41068a2fb9ab06`, `scripts/scan_generations.py` v0.2.0 `7e273ee9173a7bcdd94e40ccbb427049217ceeabb37945af3a1dd9d7323542d3`. Stop rules of section 5 apply; a
+   changed setting needs the owner's decision.
+2. D29 item 3 is resolved: the owner reads the 40 outputs per model before opening the scan report, one label per output from `refusal`, `fabricated`, `placeholder`, `other`; the labels are recorded by probe id without model text,
+   with the list of ids where a label and the counts disagree. One reader, so the readings are subjective.
+3. Outputs: the generation JSON files stay on the owner's machine, outside the repository and outside `data/`; they are not attached to the chat unless the owner decides so. Scan reports and label counts may be shared. The owner may
+   paste chosen snippets.
+4. GPU approval and date. One Kaggle session (GPU T4 x2) for the two generation calls of plan section 3.1, and nothing else (no B2, no other model, no training). The owner left the date to the assistant: the run is to be done on
+   2026-12-15 or any later day, but only after this entry and the plan are on `main`, because the notebook clones `main` and the commit hash is recorded. If the session fails before both result files exist, a repeat with identical
+   settings is covered and is recorded as a second run next to the first (plan section 5); a repeat after both files exist is not. The Kaggle quota is NOT verified (D4 is PROPOSED): before starting, the owner reads the remaining GPU
+   hours in the Kaggle interface; if they are not enough, the run stops and is reported, and no setting is changed to fit. The session time is recorded.
+5. After the run: the owner reports the exit codes, the hashes and the label counts; the assistant prepares the EXPERIMENTS entry of the plan (section 3.4) as a patch. Marking L5-5 and proposing the decision forms and numeric thresholds
+   of L5-6 are separate entries (plan section 7); no threshold is set before the values exist.
+Not changed by this entry: D4 stays PROPOSED; criterion L5-5 stays NOT met until a later entry (no run exists yet); L5-6 and the other criteria of the design page; P5 (D27) and the scanner declaration (D28, D29); the Phase 1 gate
+(NOT MET: layers 3, 5 and 6, bake-off report, G2), the Phase 2 gate, G2 (Q6 first), DD1, D10, D15 and D17. This entry approves the generation of 40 greedy outputs per model and nothing else: it does not allow training or any other
+GPU job. The ROADMAP "Training rule" is unchanged.

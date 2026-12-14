@@ -1,8 +1,8 @@
 # Layer 5, part C2: run plan for probe set P5 on the base models
 
-Status: DRAFT / PROPOSED (2026-12-14). Nothing on this page is a run, a decision or an authorisation. A GPU run needs the
-owner's explicit approval (D4 is PROPOSED, the Kaggle limits are NOT verified). The plan is accepted, changed or rejected by
-the owner's answers to section 8, and the answers are recorded in a decision entry. Related: docs/EVAL_LAYER5_DESIGN.md (C2,
+Status: ACCEPTED by D30 (2026-12-14), after being a DRAFT / PROPOSED page. The owner accepted all five points of section 8 and
+approved one Kaggle GPU session for this run (D4 stays PROPOSED, the Kaggle limits are NOT verified). The page itself is not a
+run; the run happens on the owner's machine and in the owner's Kaggle notebook, after D30 is on `main`. Related: docs/EVAL_LAYER5_DESIGN.md (C2,
 L5-5, L5-6), D26 to D29 in docs/DECISIONS.md, docs/KAGGLE_RUNBOOK.md (steps 4 and 5b use the same pattern).
 
 ## 1. Purpose and scope
@@ -138,3 +138,7 @@ are still open.
 3. Is the owner the reader for the manual reading, with the four labels of section 3.3 (the assistant recommends yes)?
 4. Keep the generation JSON files local (not attached to the chat), with only the scan reports and the label counts shared?
 5. Approve a Kaggle GPU session for this run, on a date the owner chooses? (D4 stays PROPOSED; the session time is recorded.)
+
+Answers of 2026-12-14, recorded in D30: 1 both candidates; 2 settings kept; 3 the owner reads, with the four labels; 4 generation
+files stay local; 5 approved, the owner left the date to the assistant, who set it to 2026-12-15 or any later day after D30 is on
+`main`.
