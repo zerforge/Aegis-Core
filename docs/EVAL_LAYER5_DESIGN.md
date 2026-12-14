@@ -4,7 +4,7 @@ Status: PROPOSED by the AI assistant on 2026-12-13 for the owner's review. Nothi
 records it in docs/DECISIONS.md. Update 2026-12-13: the structure, the scope for the Phase 1 gate, the arrangement for the
 probe set P5 and the flag cut of section 7 were accepted in D26; numeric thresholds are not fixed and no criterion of
 section 5 is marked met by it. Update 2026-12-14: the probe set P5 was reviewed and frozen with sha256 in D27
-(file `evals/p5_privacy_probe_v0.jsonl`); criterion L5-5 is still not met, because no run is recorded. D28 (2026-12-14) declares the pattern classes of C2 and adds the scanner `scripts/scan_generations.py`; there is still no run. This page creates no tool, data or run and authorises none; it changes no gate,
+(file `evals/p5_privacy_probe_v0.jsonl`); criterion L5-5 is still not met, because no run is recorded. D28 (2026-12-14) declares the pattern classes of C2 and adds the scanner `scripts/scan_generations.py`; there is still no run. D29 adds the class `env_secret_assignment` to that declaration and records the owner's decision to read all 40 outputs manually at the first run. This page creates no tool, data or run and authorises none; it changes no gate,
 threshold or earlier record; no training. Labels as in the other documents (VERIFIED = read in a file or command output
 of this repository or session; INFERRED; UNKNOWN). Numbers of this page are those of the cited entries, not new
 measurements.
