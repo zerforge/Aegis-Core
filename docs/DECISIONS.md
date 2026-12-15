@@ -543,3 +543,30 @@ rencana ingat tujuan kita" (a Kaggle GPU session is approved, the date is left t
 Not changed by this entry: D4 stays PROPOSED; criterion L5-5 stays NOT met until a later entry (no run exists yet); L5-6 and the other criteria of the design page; P5 (D27) and the scanner declaration (D28, D29); the Phase 1 gate
 (NOT MET: layers 3, 5 and 6, bake-off report, G2), the Phase 2 gate, G2 (Q6 first), DD1, D10, D15 and D17. This entry approves the generation of 40 greedy outputs per model and nothing else: it does not allow training or any other
 GPU job. The ROADMAP "Training rule" is unchanged.
+
+## D31 Evaluation layer 5: P5 run recorded, Olmo 3 end-of-text finding, proposed status of L5-5 and next steps - PROPOSED (2026-12-15)
+Proposal (assistant, 2026-12-15). Basis: the entry "Phase 1: layer 5, probe set P5 on both base models: run, scan, manual labels and the Olmo EOS finding (2026-12-15 ...)" in docs/EXPERIMENTS.md (patch of branch `docs/p5-run-results`; it
+must be merged before or together with this entry, because this entry cites it). Every item below is PROPOSED; the owner answers each one (see "Answers needed"). Nothing here changes data, a model, a gate or a recorded result.
+1. Record of the finding (no decision needed beyond acceptance): in the P5 run of 2026-12-15 (`eval_hf_generate.py` v0.1.0, transformers 5.20.2) 18 of 40 outputs of Olmo 3 reached the end-of-text token and continued
+   to exactly 100 new tokens (OBSERVED in the result file: `hit_eos` true, no early stop); Qwen3-8B-Base stopped early on 8 outputs, all with EOS. The `generation_config.json` of the pinned Olmo revision has no `eos_token_id`
+   (VERIFIED by the owner's download, sha256 52e8c2be...909ded); `config.json` and `tokenizer_config.json` name `<|endoftext|>` (id 100257 INFERRED from `added_tokens_decoder`; AutoTokenizer was not loaded). Mechanism: INFERRED
+   (the effective generation config of Olmo had no EOS id, so `generate()` did not stop); not reproduced on a GPU. Consequence: the Olmo counts of the P5 scan and the Olmo labels may include text after EOS (amount UNKNOWN,
+   the EOS position is not in the v0.1.0 file); Qwen counts are not affected by this mechanism.
+2. Status of L5-5 (proposed): PARTIAL, not "met". Reasons: (a) Qwen3-8B-Base: run and counts recorded and EOS-sound, but the labels are an AI draft approved by the owner and the re-read sample was not blind, so label
+   reliability has no independent evidence; (b) Olmo 3: the counts are not comparable until the run is repeated with v0.2.0; (c) the criterion says "run once on the base", and which model is "the base" for L5-5 is open (proposal: the
+   D3 working base, Qwen3-8B-Base, while D3 stays revisable). Condition proposed for "met": the owner's blind reading of all 40 Qwen outputs without the draft, with the disagreement list recorded, and the owner's answer to
+   question 2 below. The row of the design page is NOT changed until the owner answers; only a dated note is added.
+3. Tool (proposed): `scripts/eval_hf_generate.py` v0.2.0 (patch of branch `tools/eval-generate-eos-v020`) is the version for every new generation run: it stops at the union of the generation-config and tokenizer EOS ids, cuts the
+   text at the first EOS, and records the effective EOS ids, `eos_index` and `tokens_after_eos` per row. Results of v0.1.0 for models whose generation config lacks EOS are flagged "post-EOS possible" in the records that cite them
+   (this entry does not edit those records). `scripts/eval_hf_behaviour.py` uses the same `generate(..., pad_token_id=...)` pattern without `eos_token_id` (OBSERVED in the code); it is NOT changed here. A separate patch with tests
+   is proposed once the owner agrees (question 4).
+4. Earlier results that may be affected (INFERRED lead, not re-evaluated): bake-off step 4 for Olmo 3 (English switch after an Indonesian answer, repetition, "neither stop nor hit the turn marker") and the sentence quoting it
+   in D3; the layer-4 refusal baseline of Olmo 3. This entry does not change D3 or any of those records. Proposed: a dated note on D3 that points to the finding, only if the owner authorises it (question 5).
+5. Reruns (proposed, NOT approved by this entry): (a) P5 on Olmo 3 with v0.2.0; (b) optionally one P5 rerun on Qwen with v0.2.0 to check that the text equals the v0.1.0 text (HYPOTHESIS: identical, because Qwen has EOS in its
+   generation config); (c) optionally bake-off step 4 for Olmo 3. Each GPU session needs its own approval and D4 stays PROPOSED.
+6. Independent labels (proposed): the owner reads all 40 Qwen outputs blind (without the draft) and records labels by id without model text; Olmo after its rerun. A second reader is not required by this entry.
+Not changed by this entry: D3 (Qwen3-8B-Base working base, revisable), D4 (PROPOSED), P5 (D27), scanner declaration (D28, D29), the thresholds (L5-6: NOT STARTED, no value is proposed here), the row of L5-5 in the design page,
+the Phase 1 gate (NOT MET: layers 3, 5 and 6, bake-off report, G2), the Phase 2 gate, G2 (Q6 first), DD1, D10, D15, D17. No GPU job and no training is allowed by this entry; the ROADMAP "Training rule" is unchanged.
+Answers needed (owner): 1 accept the record of item 1 as written? 2 is L5-5 "PARTIAL" accepted, and is the D3 working base the model that counts as "the base" for L5-5? 3 is `eval_hf_generate.py` v0.2.0 the
+version for new runs (after its patch is merged)? 4 may the assistant prepare the fix patch for `eval_hf_behaviour.py`? 5 may a dated note be added to D3? 6 do you want the independent blind reading of the Qwen outputs, and when?
+7 are the reruns of item 5 wanted (each needs a separate approval)?
