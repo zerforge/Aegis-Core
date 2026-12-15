@@ -173,6 +173,9 @@ back. Scoring: `python scripts/score_blind_review.py --key blind_key.json --scor
 regenerated exactly, so it does not need to be stored by the owner.
 The JSON records `commit_hash_source` (should read `pinned_arg`), `hit_eos`, and per-text heuristics
 (`cjk_ratio`, `id_stopword_share`, `distinct_3gram_ratio`); heuristics are aids, not quality scores.
+From `eval_hf_generate.py` v0.2.0 the JSON also records `eos` (the ids used) and, per text, `eos_index` and
+`tokens_after_eos`. `tokens_after_eos` above 0 means generation did not stop at the end-of-text token; v0.1.0 results
+for Olmo-3-1025-7B did not stop there (EXPERIMENTS entry of 2026-12-15).
 
 # Step 5: confabulation (layer 6) and refusal baseline (layer 4) for the candidate base models
 
