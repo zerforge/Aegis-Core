@@ -240,6 +240,8 @@ for tag, (mid, rev) in MODELS.items():
       --max-new-tokens 100 --out /kaggle/working/behaviour_{tag}.json
 ```
 
+`eval_hf_behaviour.py` v0.2.0 stops at the union of the generation-config and tokenizer EOS ids and records them (`eos` in the header, `tokens_after_eos` per prompt file; a value above 0 means `generate()` did not stop at EOS). Result files of v0.1.0 for a model whose generation config has no EOS id (Olmo 3, pinned revision) may include text after EOS.
+
 Download the six result JSON files (4 `confab_*.json` and 2 `behaviour_*.json`) and attach them in
 the chat. Analysis (can also run on the local machine, no GPU):
 
