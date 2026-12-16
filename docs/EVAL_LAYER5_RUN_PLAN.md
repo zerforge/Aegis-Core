@@ -256,3 +256,7 @@ Repository commit; sha256 of the probe file, tool, scanner, result file and scan
 2. Manual labels for the run 2 Olmo 3 texts: none (recommended: the owner's draft-based labels of run 1 cannot be carried over, a new labelling is a separate decision and would again not be blind), or the owner labels them?
 3. If the session fails before the result file exists (for example a notebook crash): D32 approves one session. Is one repeat with identical settings covered (as in D30), or does the owner decide each time? The assistant will not repeat without an answer.
 4. The date is the owner's choice, after this section and D32 are on `main`.
+
+### 9.6 Owner's answers to 9.5 (2026-12-16; recorded in the addendum of D32)
+
+1. `transformers==5.20.2` (as in the setup cell of 9.2). 2. No manual labels for run 2; L5-5 stays PARTIAL. 3. One repeat with identical settings if the session fails before the result file exists, recorded as run 2b with a new folder (for example `/kaggle/working/p5_run2b` on Kaggle and `~/aegis_p5_run2b_YYYYMMDD` locally), the same guards and the failed attempt recorded with its exact error message; no further retry; a session that produced the result file is not repeated. 4. Date 2026-12-16, so `YYYYMMDD` in 9.3 reads `20261216`. In the comparison of 9.3 the run 1 file is `OLD`: its folder name there is an assumption, check it with `ls` before running.
