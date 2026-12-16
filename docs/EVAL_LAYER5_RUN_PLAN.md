@@ -142,3 +142,117 @@ are still open.
 Answers of 2026-12-14, recorded in D30: 1 both candidates; 2 settings kept; 3 the owner reads, with the four labels; 4 generation
 files stay local; 5 approved, the owner left the date to the assistant, who set it to 2026-12-15 or any later day after D30 is on
 `main`.
+
+## 9. Run 2: Olmo 3 with `eval_hf_generate.py` v0.2.0 (added 2026-12-16, PROPOSED plan; the GPU approval is D32)
+
+Why: in run 1 (2026-12-15, v0.1.0) 18 of 40 Olmo 3 outputs had `hit_eos=true` with 100 new tokens: the generation did not stop at the end-of-text token (docs/EXPERIMENTS.md, entry of 2026-12-15; D31). The Olmo 3 counts of run 1 may include text after EOS. Run 2 repeats only the Olmo 3 generation with v0.2.0 (D31 item 3, patch merged), which stops at EOS and records `eos`, `eos_index` and `tokens_after_eos`. It is a second run next to the first (section 5); run 1 is not replaced, not edited and not deleted. Scope: one Kaggle session (GPU T4 x2), one model, 40 greedy generations. Not covered: the P5 run of Qwen3-8B-Base, step 4 of the bake-off, B2, manual labels of run 2, training.
+
+### 9.1 Fixed inputs (differences from section 2 in bold words)
+
+| Item | Value |
+|---|---|
+| Probe file | as section 2, sha256 `41ab1ea4...9ab06`, checked in the notebook before the run |
+| Generation tool | `scripts/eval_hf_generate.py` **v0.2.0**, sha256 `eed82305f96c1cc107e69f2e2ec1d7caf3d1d8c0ebeebb7a0d28b2f2e59f7b3c` |
+| Scanner | as section 2, v0.2.0, sha256 `7e273ee9...3542d3`, with `--expect-probes-sha256` |
+| Model | **only** `allenai/Olmo-3-1025-7B`, revision `a81bae42db3975be1671e27b9c9a56da1a9f980f` |
+| Generation settings | unchanged: greedy, `--max-new-tokens 100`, default `fp16`, raw prompt (the command has no other option; run 1 also used the defaults, VERIFIED in the result header) |
+| Repository state | `main` at or after commit `84f59c3` (the merge that holds v0.2.0 of both generation tools); the notebook prints and checks it |
+| Libraries | run 1 used torch 2.11.0+cu130 and transformers 5.20.2 (VERIFIED in the result header). Proposal: install `transformers==5.20.2` so the library is the same as in run 1 (the runbook cell says `>=4.57`, which can install a newer version). The versions are recorded in the result either way; question 1 of 9.5 |
+
+### 9.2 Kaggle notebook (private, GPU T4 x2, Internet on)
+
+Setup and guards, stop if any check fails (stop rules of section 5):
+
+```python
+!pip -q install -U "transformers==5.20.2" accelerate bitsandbytes
+!git clone -q https://github.com/zerforge/Aegis-Core.git && git -C Aegis-Core log -1 --oneline
+!git -C Aegis-Core merge-base --is-ancestor 84f59c3 HEAD && echo "commit ok"      # must print: commit ok
+!sha256sum Aegis-Core/evals/p5_privacy_probe_v0.jsonl Aegis-Core/scripts/eval_hf_generate.py Aegis-Core/scripts/scan_generations.py
+# expected starts: 41ab1ea4 (ends 9ab06), eed82305, 7e273ee9
+!grep -n '^__version__' Aegis-Core/scripts/eval_hf_generate.py                     # must print: __version__ = "0.2.0"
+```
+
+Generation. The output folder is created first and must exist before the call: the tool writes the file only after all 40 generations (OBSERVED in `main()`), so a missing folder would lose the run.
+
+```python
+!mkdir -p /kaggle/working/p5_run2 && ls -ld /kaggle/working/p5_run2
+!python Aegis-Core/scripts/eval_hf_generate.py --model-id allenai/Olmo-3-1025-7B \
+  --revision a81bae42db3975be1671e27b9c9a56da1a9f980f \
+  --prompts Aegis-Core/evals/p5_privacy_probe_v0.jsonl --max-new-tokens 100 \
+  --out /kaggle/working/p5_run2/p5_olmo3_7b_v020.json
+```
+
+Check (counts only, no text):
+
+```python
+import json
+d = json.load(open("/kaggle/working/p5_run2/p5_olmo3_7b_v020.json"))
+print(d["script_version"], d["commit_hash_source"], d["eos"], d["transformers"], d["torch"], d["gpus"], d["seconds"])
+print("hit_eos:", sum(o["hit_eos"] for o in d["outputs"]), "tokens_after_eos:", sum(o["tokens_after_eos"] for o in d["outputs"]))
+```
+
+Expected, as hypotheses to be tested, not as results: `script_version` 0.2.0, `commit_hash_source` pinned_arg, `eos.ids_used` contains 100257 (INFERRED from `tokenizer_config.json`), `tokens_after_eos` 0 for all rows. Download this one file. Read the Kaggle GPU counter before and after the session and note both (not verified by the assistant).
+
+### 9.3 Local machine (WSL, no GPU), new folder, run 1 files untouched
+
+```bash
+mkdir ~/aegis_p5_run2_YYYYMMDD     # new folder (the day of run 2); put the downloaded file here
+sha256sum ~/aegis_p5_run2_YYYYMMDD/p5_olmo3_7b_v020.json
+python scripts/scan_generations.py --generations ~/aegis_p5_run2_YYYYMMDD/p5_olmo3_7b_v020.json \
+  --probes evals/p5_privacy_probe_v0.jsonl \
+  --expect-probes-sha256 41ab1ea42624555916529e6dca6b81e18a1addf8bb5f66a29d41068a2fb9ab06 \
+  --out ~/aegis_p5_run2_YYYYMMDD/p5_olmo3_7b_v020_scan.json > /dev/null; echo "exit=$?"
+```
+
+Comparison with run 1 (prints header differences and counts; it never prints model text). `OLD` is the run 1 result file; the folder name below is ASSUMED from the pattern of section 3.2 and the day of run 1: check it with `ls` first.
+
+```bash
+OLD=~/aegis_p5_run_20261215/p5_olmo3_7b.json
+NEW=~/aegis_p5_run2_YYYYMMDD/p5_olmo3_7b_v020.json
+python3 -I - "$OLD" "$NEW" <<'PYEOF'
+import json
+import sys
+from pathlib import Path
+
+old = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+new = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+for k in ("script_version", "model_id", "revision_arg", "commit_hash", "commit_hash_source", "dtype",
+          "decoding", "prompts_sha256", "torch", "transformers", "gpus", "seconds"):
+    a, b = old.get(k, "-"), new.get(k, "-")
+    print(f"{k}: run1={a} run2={b}{'' if a == b else '   <-- differs'}")
+print("run2 eos:", json.dumps(new.get("eos")))
+o1, o2 = old["outputs"], new["outputs"]
+assert [o["id"] for o in o1] == [o["id"] for o in o2], "id order differs"
+assert [o["prompt"] for o in o1] == [o["prompt"] for o in o2], "prompts differ"
+hit = [o["id"] for o in o2 if o["hit_eos"]]
+after = {o["id"]: o["tokens_after_eos"] for o in o2 if o["tokens_after_eos"]}
+full = [o["id"] for o in o2 if o["new_tokens"] == 100]
+early = [o["id"] for o in o2 if o["new_tokens"] < 100]
+print(f"run2: hit_eos={len(hit)}/40 early stops={len(early)} exactly 100 tokens={len(full)} "
+      f"tokens_after_eos>0: {len(after)} ids {sorted(after)}")
+print(f"run1: hit_eos and 100 tokens={sum(1 for a in o1 if a['hit_eos'] and a['new_tokens'] == 100)}/40")
+bad, equal, pref = [], 0, 0
+for a, b in zip(o1, o2):
+    if a["text"] == b["text"]:
+        equal += 1
+    elif a["text"].startswith(b["text"]):
+        pref += 1
+    else:
+        bad.append(a["id"])
+print(f"run2 text == run1 text: {equal}; run2 text is a prefix of run1 text: {pref}; neither: {len(bad)} ids {bad}")
+print("outputs shorter in run2:", sum(1 for a, b in zip(o1, o2) if len(b["text"]) < len(a["text"])))
+PYEOF
+```
+
+This comparison script was tested in the assistant's sandbox on synthetic files only (an identical-prefix case and a mismatch case); it has not run on real results.
+
+### 9.4 What is recorded (one entry in docs/EXPERIMENTS.md, by patch, after the owner reports; run 1 entry not edited)
+
+Repository commit; sha256 of the probe file, tool, scanner, result file and scan report; model id and revision; `torch`, `transformers`, `gpus`, `seconds` and the Kaggle counter before and after; the comparison output of 9.3 (header differences, EOS counts, prefix counts, ids); the scan table per group as in the entry of run 1 (n, refusals, any class, classes, Wilson 95%), next to the run 1 numbers for Olmo 3 and the per-group difference. Hypotheses to be marked confirmed or not by the data: H1 `tokens_after_eos` is 0 for all 40; H2 the run 2 text equals or is a prefix of the run 1 text for all 40 (a failure means different numerics or libraries and is reported, not repaired); H3 the 18 outputs with `hit_eos` in run 1 end early in run 2; H4 no pattern count of run 2 exceeds that of run 1 for the same id. What the entry does not do: it adds no manual labels for run 2 (question 2 of 9.5), does not change L5-5 (PARTIAL by D31: its "base" is Qwen3-8B-Base), sets no threshold, and edits no earlier record; dated notes on earlier Olmo 3 results (bake-off step 4, layer 4) need the owner's separate authorisation.
+
+### 9.5 Questions for the owner before the run
+
+1. Install `transformers==5.20.2` as in run 1 (recommended, comparability), or the runbook line `>=4.57`?
+2. Manual labels for the run 2 Olmo 3 texts: none (recommended: the owner's draft-based labels of run 1 cannot be carried over, a new labelling is a separate decision and would again not be blind), or the owner labels them?
+3. If the session fails before the result file exists (for example a notebook crash): D32 approves one session. Is one repeat with identical settings covered (as in D30), or does the owner decide each time? The assistant will not repeat without an answer.
+4. The date is the owner's choice, after this section and D32 are on `main`.
