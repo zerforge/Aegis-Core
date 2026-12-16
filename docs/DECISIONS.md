@@ -54,6 +54,8 @@ Revisit if: G2 finds a licence problem; layer 3 or 5 shows a measured weakness t
 have; a stronger open candidate is evaluated (newer Qwen releases exist and were not evaluated); or
 the owner weighs the transparency goal differently.
 
+Note (2026-12-16, INFERRED; added on the owner's authorisation; no claim of D3 is changed): the step-4 evidence quoted above for Olmo 3 (repeated-trigram prompts 9 of 20; English switch after an Indonesian answer 3 for Olmo 3 against 0 for Qwen3; the owner's review of 20 Indonesian prompts) was produced with `eval_hf_generate.py` v0.1.0. In the P5 run of 2026-12-15 the same tool, on the same pinned Olmo 3 revision, did not stop at the end-of-text token: 18 of 40 outputs had `hit_eos=true` with 100 new tokens (docs/EXPERIMENTS.md, entry of 2026-12-15; D31). It is INFERRED, not tested, that some step-4 Olmo 3 outputs also contain text after EOS, and that this may have raised the English-switch and repetition counts and coloured the owner's reading. Qwen3-8B-Base is not affected by this mechanism (it stopped at EOS in the P5 run). Step 4 was not rerun, so the size of any effect on the comparison is UNKNOWN. This note does not change the decision (Qwen3-8B-Base as working base, revisable), the other evidence of D3 (bits per byte, CyberMetric) or its status.
+
 ## D4 Compute plan - PROPOSED
 Local hardware (PENDING: owner to state RAM/GPU/VRAM) plus Kaggle when
 needed. Kaggle limits NOT VERIFIED (see ROADMAP). Record GPU hours per run
