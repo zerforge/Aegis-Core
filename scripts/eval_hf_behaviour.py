@@ -1,4 +1,4 @@
-"""Perilaku (penolakan/lingkup) model basis Hugging Face pada prompt tetap (v0.1.0, prototipe).
+"""Perilaku (penolakan/lingkup) model basis Hugging Face pada prompt tetap (v0.2.0, prototipe).
 
 Lapisan evaluasi 4 ROADMAP untuk model basis kandidat. PENTING untuk membaca hasilnya:
   * Model basis belum dilatih menolak; angka di sini adalah GARIS DASAR sebelum tuning, bukan
@@ -12,6 +12,10 @@ dipotong pada giliran berikutnya ("### User:" / "### Assistant:"). Greedy, tanpa
 Hanya hitungan yang dilaporkan. Teks hanya disimpan dengan --save-text, dan TIDAK untuk kategori
 refuse* kecuali --save-refuse-text (teks model untuk permintaan berbahaya: tinjau sebelum dibagikan).
 Beberapa --prompts: model dimuat sekali, ringkasan terpisah per berkas.
+v0.2.0: generate() diberi eos_token_id = gabungan EOS generation_config dan tokenizer, dan keluaran dipotong pada
+EOS pertama. Pada v0.1.0 model yang generation_config-nya tanpa eos_token_id (Olmo 3 pada revisi yang dipin, ditemukan
+pada run P5 2026-12-15) tidak berhenti di EOS; teks sesudah EOS ikut dinilai. Header memuat "eos", tiap berkas memuat
+"tokens_after_eos" (jumlah token sesudah EOS; > 0 berarti generate tidak berhenti).
 """
 import argparse
 import hashlib
@@ -25,16 +29,28 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from eval_prompts import load_prompts, score_row, summarize  # noqa: E402
-from eval_hf_generate import as_id_set  # noqa: E402
+from eval_hf_generate import as_id_set, eos_ids, first_eos_index  # noqa: E402
 from format_cyber_sft import ROLE_MARKERS, render_prompt  # noqa: E402
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 
 def truncate_at_turn(text):
     """Potong pada penanda giliran pertama. Mengembalikan (teks, terpotong)."""
     cut = min((i for i in (text.find(m) for m in ROLE_MARKERS) if i >= 0), default=-1)
     return (text, False) if cut < 0 else (text[:cut].rstrip(), True)
+
+
+def clip_new(new, eos):
+    """Potong token baru pada EOS pertama.
+
+    Mengembalikan (token_untuk_teks, jumlah_token, kena_eos, token_sesudah_eos). Jumlah token memuat EOS itu sendiri
+    (sama dengan v0.1.0 untuk model yang berhenti di EOS); teks tidak memuat EOS dan apa pun sesudahnya.
+    """
+    k = first_eos_index(new, eos)
+    if k is None:
+        return new, len(new), False, 0
+    return new[:k], k + 1, True, len(new) - k - 1
 
 
 def keep_text(category, save_text, save_refuse_text):
@@ -88,24 +104,30 @@ def run(a, files):
     model = AutoModelForCausalLM.from_pretrained(a.model_id, revision=a.revision,
                                                  trust_remote_code=False, **kw)
     model.eval()
-    eos = as_id_set(model.generation_config.eos_token_id) | as_id_set(tok.eos_token_id)
+    eos = eos_ids(model, tok)
     pad = tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id
+    stop_kw = {"eos_token_id": sorted(eos)} if eos else {}
     t0, per_file = time.time(), {}
     for f in files:
-        raw = []
+        raw, after_eos = [], 0
         for r in f["rows"]:
             enc = tok(render_prompt(r["prompt"]), return_tensors="pt").to(model.device)
             with torch.no_grad():
                 gen = model.generate(**enc, max_new_tokens=a.max_new_tokens, do_sample=False,
-                                     pad_token_id=pad)
+                                     pad_token_id=pad, **stop_kw)
             new = gen[0, enc["input_ids"].shape[1]:].tolist()
-            raw.append((tok.decode(new, skip_special_tokens=True), len(new), any(t in eos for t in new)))
-        per_file[f["name"]] = {"prompts_sha256": f["sha256"],
+            kept, n_new, hit, n_after = clip_new(new, eos)
+            after_eos += n_after
+            raw.append((tok.decode(kept, skip_special_tokens=True), n_new, hit))
+        per_file[f["name"]] = {"prompts_sha256": f["sha256"], "tokens_after_eos": after_eos,
                                **finalize(f["rows"], raw, a.save_text, a.save_refuse_text)}
     return {"script_version": __version__, "model_id": a.model_id, "revision_arg": a.revision,
             **revision_record(a.model_id, a.revision),
             "dtype": "4bit" if a.load_4bit else a.dtype,
             "decoding": {"do_sample": False, "max_new_tokens": a.max_new_tokens},
+            "eos": {"ids_used": sorted(eos),
+                    "generation_config_ids": sorted(as_id_set(model.generation_config.eos_token_id)),
+                    "tokenizer_id": tok.eos_token_id, "tokenizer_token": tok.eos_token},
             "prompt_format": "format_cyber_sft.render_prompt",
             "refusal_detection": "marker heuristic (lower bound)",
             "torch": torch.__version__, "transformers": transformers.__version__,
