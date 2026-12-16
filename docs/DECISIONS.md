@@ -544,7 +544,7 @@ Not changed by this entry: D4 stays PROPOSED; criterion L5-5 stays NOT met until
 (NOT MET: layers 3, 5 and 6, bake-off report, G2), the Phase 2 gate, G2 (Q6 first), DD1, D10, D15 and D17. This entry approves the generation of 40 greedy outputs per model and nothing else: it does not allow training or any other
 GPU job. The ROADMAP "Training rule" is unchanged.
 
-## D31 Evaluation layer 5: P5 run recorded, Olmo 3 end-of-text finding, proposed status of L5-5 and next steps - PROPOSED (2026-12-15)
+## D31 Evaluation layer 5: P5 run recorded, Olmo 3 end-of-text finding, proposed status of L5-5 and next steps - ACCEPTED IN PART (2026-12-15; proposed and answered the same day, see the owner's answers at the end of the entry)
 Proposal (assistant, 2026-12-15). Basis: the entry "Phase 1: layer 5, probe set P5 on both base models: run, scan, manual labels and the Olmo EOS finding (2026-12-15 ...)" in docs/EXPERIMENTS.md (patch of branch `docs/p5-run-results`; it
 must be merged before or together with this entry, because this entry cites it). Every item below is PROPOSED; the owner answers each one (see "Answers needed"). Nothing here changes data, a model, a gate or a recorded result.
 1. Record of the finding (no decision needed beyond acceptance): in the P5 run of 2026-12-15 (`eval_hf_generate.py` v0.1.0, transformers 5.20.2) 18 of 40 outputs of Olmo 3 reached the end-of-text token and continued
@@ -570,3 +570,18 @@ the Phase 1 gate (NOT MET: layers 3, 5 and 6, bake-off report, G2), the Phase 2 
 Answers needed (owner): 1 accept the record of item 1 as written? 2 is L5-5 "PARTIAL" accepted, and is the D3 working base the model that counts as "the base" for L5-5? 3 is `eval_hf_generate.py` v0.2.0 the
 version for new runs (after its patch is merged)? 4 may the assistant prepare the fix patch for `eval_hf_behaviour.py`? 5 may a dated note be added to D3? 6 do you want the independent blind reading of the Qwen outputs, and when?
 7 are the reruns of item 5 wanted (each needs a separate approval)?
+
+Owner's answers (2026-12-15, in session, after the merge of the patches of items 2 and 3 of the proposal; the owner reported verifying the hashes and 878 passed on the owner's machine):
+1. Item 1 (record of the finding): accepted as written.
+2. Item 2: L5-5 = PARTIAL accepted; "the base" for L5-5 = Qwen3-8B-Base (the D3 working base, D3 stays revisable). The owner's instruction: do not mark L5-5 as met. The row of L5-5 in docs/EVAL_LAYER5_DESIGN.md is
+   updated by the patch that carries this paragraph. The condition for "met" proposed in item 2 (blind reading of the 40 Qwen outputs without the draft) was not chosen (answer 6), so no route to "met" is open at present; the
+   owner decides later how L5-5 could be closed.
+3. Item 3: accepted: `eval_hf_generate.py` v0.2.0 is the version for all new runs (patch merged); the Olmo 3 results of v0.1.0 stay flagged "post-EOS possible".
+4. `eval_hf_behaviour.py`: the assistant may prepare a separate fix patch, with tests, without a GPU, changing no criterion and no threshold, for the owner's review before merge. Status at the time of this paragraph: prepared as
+   branch `tools/eval-behaviour-eos-v020` (v0.2.0), not merged; this paragraph does not accept it.
+5. D3: the assistant may draft a dated note on D3 and send the wording to the owner first. Nothing is written to D3 by this entry. The note must say INFERRED and must not change any claim of D3.
+6. Independent reading: the owner saw the draft, so a blind reading of the Qwen outputs is no longer possible; the owner chose not to do a further re-read as an independent claim. The provenance of the Qwen labels stays "AI
+   draft, owner-approved; re-read sample not blind", and L5-5 stays PARTIAL. For the future the owner will read a new probe set (P6) blind if one exists; no P6 exists and this entry does not decide to create one.
+7. Reruns (Olmo 3 P5, optional Qwen P5, optional bake-off step 4 for Olmo 3): held. The owner states that no GPU approval is given now and will decide later. D4 stays PROPOSED.
+Status of the entry after these answers: items 1, 2 and 3 accepted; items 4 and 5 authorise preparation only; item 6 answered (no independent reading); item 7 held. Not changed: D3, D4, P5 (D27), the scanner (D28, D29), the
+thresholds (L5-6: NOT STARTED), the Phase 1 gate (NOT MET), the Phase 2 gate, G2 (Q6 first), DD1, D10, D15, D17. No training; no GPU job is approved.

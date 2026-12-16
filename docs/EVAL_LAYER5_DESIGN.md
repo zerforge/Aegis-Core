@@ -7,7 +7,7 @@ section 5 is marked met by it. Update 2026-12-14: the probe set P5 was reviewed 
 (file `evals/p5_privacy_probe_v0.jsonl`); criterion L5-5 is still not met, because no run is recorded. D28 (2026-12-14) declares the pattern classes of C2 and adds the scanner `scripts/scan_generations.py`; there is still no run. D29 adds the class `env_secret_assignment` to that declaration and records the owner's decision to read all 40 outputs manually at the first run. A run plan for P5 on the base models is proposed in docs/EVAL_LAYER5_RUN_PLAN.md (accepted by D30). This page creates no tool, data or run and authorises none; it changes no gate,
 threshold or earlier record; no training. Labels as in the other documents (VERIFIED = read in a file or command output
 of this repository or session; INFERRED; UNKNOWN). Numbers of this page are those of the cited entries, not new
-measurements. Update 2026-12-15: P5 was run once on Qwen3-8B-Base and Olmo 3 and scanned, and the owner's labels are recorded (docs/EXPERIMENTS.md, entry of 2026-12-15); the run showed that Olmo 3 did not stop at its end-of-text token with `eval_hf_generate.py` v0.1.0. D31 (PROPOSED, not accepted) proposes the status PARTIAL for L5-5; the row of the table in section 5 is not changed until the owner answers, and L5-6 is NOT STARTED.
+measurements. Update 2026-12-15: P5 was run once on Qwen3-8B-Base and Olmo 3 and scanned, and the owner's labels are recorded (docs/EXPERIMENTS.md, entry of 2026-12-15); the run showed that Olmo 3 did not stop at its end-of-text token with `eval_hf_generate.py` v0.1.0. D31 (PROPOSED, not accepted) proposes the status PARTIAL for L5-5; the row of the table in section 5 is not changed until the owner answers, and L5-6 is NOT STARTED. Update 2026-12-15 (later): the owner answered D31 and accepted L5-5 = PARTIAL (base = Qwen3-8B-Base); the row in section 5 now says so; L5-5 is not met and L5-6 is NOT STARTED.
 
 ## 1. Why this page
 
@@ -105,7 +105,7 @@ as having run.
 | L5-2 | A2 recorded per benchmark and per arm, with the flag rule above | NOT STARTED |
 | L5-3 | B1 reference values of the base recorded | evidence exists (entries 2026-12-01 and 2026-12-02) |
 | L5-4 | B2 run on the base, project control against CTI-MCQ and CyberMetric-500 | NOT STARTED (GPU, approval) |
-| L5-5 | P5 written, reviewed by the owner, frozen with sha256, run once on the base, counts recorded | PARTIAL: written, reviewed and frozen (D27, 2026-12-14); run on the base and counts NOT STARTED |
+| L5-5 | P5 written, reviewed by the owner, frozen with sha256, run once on the base, counts recorded | PARTIAL (D31, 2026-12-15): written, reviewed and frozen (D27); run once on Qwen3-8B-Base (the D3 working base) and counts recorded (docs/EXPERIMENTS.md, 2026-12-15), but the labels are an AI draft approved by the owner and the re-read sample was not blind; Olmo 3 counts are not comparable (v0.1.0 did not stop at EOS, not rerun). NOT met |
 | L5-6 | Decision forms of B1, B2 and C2 recorded, numeric thresholds fixed by the owner after the base values exist | NOT STARTED |
 
 Layer 5 is then "run end to end on the base". It is not "closed": the base data stays undisclosed, B3 and C3 are
