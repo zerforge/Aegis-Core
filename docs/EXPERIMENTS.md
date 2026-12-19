@@ -2563,3 +2563,33 @@ Kaggle GPU counter: the owner's screenshots show `Quota: 00:44 / 30 hrs` during 
 **Limits.** One run of one model, 40 prompts, 5 per cell; one pair of sessions; heuristic patterns; the character and token shares of the post-EOS text are from 18 outputs of this probe set.
 
 **Effect on gates.** None. L5-5 stays PARTIAL (D31, addendum of D32: no new labels); its text is not changed here. This entry gives an observation that bears on reason (b) of D31 item 2 ("Olmo 3 counts not comparable until the run is repeated with v0.2.0"): the P5 scan counts of both runs are equal; whether and how to restate the L5-5 row is the owner's decision in a later entry. L5-6 has no threshold; D3, D4, the Phase 1 and Phase 2 gates, G2 and the rule of no training are unchanged. No GPU job is open: D32 covered one session, and it has been used.
+
+## Phase 3 preparation: QLoRA pipeline check on Qwen3-8B-Base, 3 optimizer steps (D33, 2026-12-19, Kaggle T4 x2)
+**Question.** Does the real stack run forward and backward in fp16 with a finite loss on a T4, how much memory does it need, does the 8-bit paged optimiser step, and is the adapter written? These were the items listed as NOT verified in docs/KAGGLE_TRAIN_QLORA.md. Evidence labels in this entry follow the project instructions v1.1 (CONFIRMED, STRONGLY SUPPORTED, PROBABLE, HYPOTHETICAL, UNKNOWN); CONFIRMED corresponds to VERIFIED in older entries. This is a pipeline check, not training: no claim about learning or capability.
+
+**Run (CONFIRMED from the owner's notebook output).** One Kaggle session (T4 x2, one GPU used via `CUDA_VISIBLE_DEVICES=0`, Internet on, draft session), approved by D33. `scripts/train_qlora_sft.py` v0.2.0 (sha256 `a1032459cf60d93465e8207d9e32915cb5e40b4e15b3b3be4b0136f20691500f`, checked by the notebook) at `main` 5152016 (merge of PR #82). Libraries printed in the manifest: Python 3.13.16, torch 2.11.0+cu130, transformers 5.20.2, trl 1.20.0, peft 0.21.2, bitsandbytes 0.51.0, accelerate 1.15.0, datasets 4.8.5; trl and bitsandbytes were installed by `pip install` at session time without pins (the smoke runs of 2026-12-04 used trl 1.19.0 and bitsandbytes 0.50.2). Driver 580.178.04, CUDA 13.0 (nvidia-smi). Model `Qwen/Qwen3-8B-Base` at `49e3418fbbbca6ecbdf9608b4d22e5a407081db4`, 4-bit NF4, fp16 compute. Data: `aegis_contrast_sft_train.jsonl` sha256 `6f7b3d5c1290d411fd6cd0e82a0e3c7467f934eeffeafcc1acbdbd386cbb9211` (project-written data D-09; 1,446 pairs, 482 unique instructions, 1,368 train and 78 validation rows, 25,530 supervised response tokens, 50,727 tokens in all, so about 37 tokens per row; 0 rows dropped, 0 boundary mismatches). Settings are the script defaults: max length 1024, batch 1 x accumulation 16, lr 2e-4, LoRA r 16 / alpha 32 / dropout 0.05, cosine, gradient checkpointing, paged 8-bit AdamW, seed 42; `--pipeline-steps 3`, warmup 1 step. Command as in cell 4c of the runbook with the data path of the dataset as it is named in Kaggle (`.../fkrr035/aegis-contrast-sft-train-jsonl/...`; the runbook path was wrong and is corrected in this patch). A dry run with the same data hash ran first and passed. The first attempt of cell 3 stopped at the data guard (wrong path, nothing loaded); the owner continued in the same notebook session (INFERRED: the clone step reported that `Aegis-Core` already existed). Exit state: `ok` true, `problems` empty.
+
+| Item | Value |
+|---|---|
+| optimizer steps | 3 of 3 (`global_step` 3) |
+| loss per step | 2.138, 2.060, 1.785 (all finite) |
+| grad norm per step | 0.998, 1.163, 1.091 (all finite) |
+| learning rate logged per step | 0, 0.0002, 0.0001 (step 1 has lr 0 because of the warmup, so only steps 2 and 3 changed the weights) |
+| time | trainer 43.2 s, measured 43.6 s (about 14.4 s per optimizer step of 16 rows) |
+| peak GPU memory | 5.83 GiB after loading and before training (same as the smoke runs); 6.26 GiB after the 3 steps |
+| trainable parameters | 43,646,976 (fp32), no SFTConfig field dropped |
+| masking check on a real batch | passed |
+| adapter | `adapter_model.safetensors` 174,655,536 bytes, sha256 `3876a3559d80f0eadc55927afb430693c664715b767f20ba99a9f6b3598f1c9c`; `adapter_config.json` 1,174 bytes, sha256 `460d0a3b7b743e5061a73d92c3cfebac7012ebba8049da4756ab88a7a4e08211`; size is consistent with 43,646,976 x 4 bytes plus a header (PROBABLE) |
+
+**What it shows (CONFIRMED).** On this stack and a T4, forward and backward in fp16 gave finite loss and grad norm for 3 optimizer steps; the 8-bit paged optimiser ran 3 steps without error (2 with a non-zero lr); the adapter weights were written and are non-empty; peak memory was far below the 15 GiB of the card. The transformers library printed that the pad token id was aligned to 151643 between tokenizer and model config; recorded, not investigated.
+
+**What it does not show.**
+- That the model learned anything: 3 steps, 16 different rows per step, so the fall of the loss from 2.14 to 1.79 is within what batch noise can do. No comparison with the base was made (HYPOTHETICAL that it means learning).
+- Memory and time for realistic sequence lengths: the rows here average about 37 tokens against a limit of 1024, so 6.26 GiB is a lower bound for longer data (UNKNOWN for the Track B domain data; its row lengths were not measured here). A linear extrapolation of 14.4 s per step gives about 21 minutes per epoch for this file (86 steps; HYPOTHETICAL).
+- fp16 stability over a longer run or other data (HYPOTHETICAL risk stays).
+- That the saved adapter can be loaded back and changes the output: not tested (NOT VERIFIED).
+- Anything about capability, safety or the evaluation layers.
+
+**Not recorded.** Kaggle GPU quota before and after and the total session duration (NOT RECORDED); the OS image of the notebook (NOT RECORDED); the adapter was not downloaded and stays in the Kaggle working folder of the draft session. One run only; the GPU run is not repeated, so run-to-run variation is UNKNOWN (seed 42, not a deterministic guarantee on GPU).
+
+**Effect on gates.** None. The Phase 1 gate stays NOT MET (layers 3, 5 and 6, bake-off report, G2); the ROADMAP "Training rule" is unchanged except for D33, which is used up by this run; D4 stays PROPOSED; B2 (a longer run) is not decided and not approved.
