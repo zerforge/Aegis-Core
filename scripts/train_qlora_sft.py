@@ -1,4 +1,4 @@
-"""SFT QLoRA untuk Qwen3-8B-Base di Kaggle (v0.1.2, prototipe; training GPU BELUM DIUJI, smoke sudah).
+"""SFT QLoRA untuk Qwen3-8B-Base di Kaggle (v0.2.0, prototipe; training GPU BELUM DIUJI, smoke sudah).
 
 STATUS: Track B. ROADMAP "Training rule": tidak ada training Track B sebelum gerbang Fase 1
 terpenuhi. Skrip ini menolak melatih tanpa --confirm-phase1-gate-cleared (pernyataan pemilik,
@@ -8,6 +8,12 @@ masking, tanpa memuat model, tanpa GPU).
 trainer dan memeriksa satu batch nyata, lalu BERHENTI sebelum trainer.train(): nol langkah optimizer,
 tanpa forward/backward, tanpa menyimpan adapter. Butuh GPU dan --confirm-smoke-only-no-training (bukan
 flag gerbang: gerbang Fase 1 belum terpenuhi, jadi flag itu tidak boleh dipakai untuk smoke).
+--pipeline-check (DECISIONS D33, usulan sampai pemilik menyetujui): uji alur pelatihan, BUKAN training yang
+sebenarnya. Menjalankan paling banyak PIPELINE_MAX_STEPS langkah optimizer (default 3) pada pengaturan
+asli, menyimpan adapter, lalu mencatat loss per langkah, memori puncak, waktu dan berkas adapter di
+pipeline_check_manifest.json. Hanya untuk Qwen3-8B-Base pada revisi ter-pin dan satu berkas data yang
+hash-nya diberikan lewat --expect-train-sha256. Butuh --confirm-pipeline-check-d33; tidak boleh digabung
+dengan --confirm-phase1-gate-cleared (gerbang Fase 1 belum terpenuhi). Loss beberapa langkah bukan bukti belajar.
 Satu GPU: SFTTrainer (TRL 1.19.0) menolak nn.DataParallel yang dipakai Trainer saat beberapa GPU terlihat.
 Pada v0.1.1 skrip memasang CUDA_VISIBLE_DEVICES terlambat (setelah impor pustaka) dan smoke di Kaggle tetap
 melihat 2 GPU; yang terbukti jalan adalah menetapkannya dari shell (`CUDA_VISIBLE_DEVICES=0 python ...`).
@@ -41,12 +47,13 @@ import math
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from format_cyber_sft import ASSISTANT_TAG, USER_TAG  # noqa: E402
 
-__version__ = "0.1.2"
+__version__ = "0.2.0"
 
 DEFAULT_MODEL = "Qwen/Qwen3-8B-Base"
 DEFAULT_REVISION = "49e3418fbbbca6ecbdf9608b4d22e5a407081db4"  # pin dari docs/EXPERIMENTS.md
@@ -57,6 +64,8 @@ IGNORE = -100
 LORA_TARGETS = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
 EXIT_REFUSED = 2
 EXIT_DATA = 3
+PIPELINE_DEFAULT_STEPS = 3
+PIPELINE_MAX_STEPS = 5
 
 
 # ---------------------------------------------------------------- data (CPU, tanpa pustaka berat)
@@ -326,6 +335,56 @@ def load_tokenizer(model, revision):
     return tok
 
 
+def pipeline_refusal(args):
+    """Alasan penolakan --pipeline-check (str) atau None bila semua syarat terpenuhi. Hanya memeriksa argumen."""
+    if not args.confirm_pipeline_check_d33:
+        return "--pipeline-check butuh --confirm-pipeline-check-d33 (DECISIONS D33)."
+    if args.dry_run or args.smoke or args.confirm_phase1_gate_cleared:
+        return ("--pipeline-check tidak boleh digabung dengan --dry-run, --smoke atau "
+                "--confirm-phase1-gate-cleared (gerbang Fase 1 belum terpenuhi).")
+    if not 1 <= args.pipeline_steps <= PIPELINE_MAX_STEPS:
+        return f"--pipeline-steps harus 1 sampai {PIPELINE_MAX_STEPS}."
+    if args.model != DEFAULT_MODEL or args.revision != DEFAULT_REVISION:
+        return "--pipeline-check hanya untuk model dan revisi bawaan skrip (Qwen3-8B-Base ter-pin)."
+    if len(args.train) != 1 or not args.expect_train_sha256:
+        return "--pipeline-check butuh tepat satu berkas --train dan --expect-train-sha256."
+    return None
+
+
+def finite_number(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
+def describe_adapter_files(out_dir):
+    """Berkas adapter di out_dir: nama, ukuran, sha256. Kosong bila tidak ada."""
+    found = []
+    for name in ("adapter_config.json", "adapter_model.safetensors", "adapter_model.bin"):
+        f = Path(out_dir) / name
+        if f.is_file():
+            found.append({"name": name, "bytes": f.stat().st_size, "sha256": sha256_file(f)})
+    return found
+
+
+def summarize_pipeline_check(log_history, global_step, steps, seconds, peak_gib, adapter_files):
+    """Ringkasan uji alur + daftar alasan gagal. ok hanya bila semua syarat terpenuhi. Tidak mengubah dtype."""
+    losses = [h["loss"] for h in log_history if isinstance(h, dict) and "loss" in h]
+    grads = [h.get("grad_norm") for h in log_history if isinstance(h, dict) and "loss" in h]
+    problems = []
+    if global_step != steps:
+        problems.append(f"global_step {global_step} != langkah yang diminta {steps}")
+    if len(losses) != steps:
+        problems.append(f"jumlah loss tercatat {len(losses)} != {steps}")
+    if not losses or not all(finite_number(v) for v in losses):
+        problems.append("loss tidak finite atau tidak ada")
+    if any(g is not None and not finite_number(g) for g in grads):
+        problems.append("grad_norm tidak finite")
+    if not any(f["name"].startswith("adapter_model") and f["bytes"] > 0 for f in adapter_files):
+        problems.append("berkas bobot adapter tidak ada atau kosong")
+    return {"steps_requested": steps, "global_step": global_step, "losses": losses, "grad_norms": grads,
+            "seconds": round(seconds, 1), "cuda_max_memory_allocated_gib": peak_gib,
+            "adapter_files": adapter_files, "problems": problems, "ok": not problems}
+
+
 def run_training(args, tokenizer, ids, train_rows, val_rows, manifest):
     import torch
     import transformers
@@ -374,6 +433,10 @@ def run_training(args, tokenizer, ids, train_rows, val_rows, manifest):
     manifest.update(steps_per_epoch=steps_per_epoch, total_steps=total_steps, warmup_steps=warmup_steps)
 
     required = {"output_dir": str(args.output_dir)}
+    if args.pipeline_check:
+        total_steps = args.pipeline_steps
+        manifest.update(total_steps=total_steps, warmup_steps=1)
+        required["max_steps"] = total_steps
     optional = {
         "per_device_train_batch_size": args.batch_size,
         "per_device_eval_batch_size": args.batch_size,
@@ -402,6 +465,8 @@ def run_training(args, tokenizer, ids, train_rows, val_rows, manifest):
         "eos_token": IM_END,
         "eval_strategy": "epoch" if val_rows else "no",
     }
+    if args.pipeline_check:
+        optional.update(warmup_steps=1, logging_steps=1, save_strategy="no", eval_strategy="no")
     names = {f.name for f in dataclasses.fields(SFTConfig)}
     kw, dropped = select_config_kwargs(names, required, optional)
     for must in ("fp16", "gradient_checkpointing", "max_length", "per_device_train_batch_size",
@@ -436,11 +501,22 @@ def run_training(args, tokenizer, ids, train_rows, val_rows, manifest):
               "trainer.train() TIDAK dipanggil.")
         return manifest
 
+    t0 = time.time()
     result = trainer.train()
+    seconds = time.time() - t0
     manifest["train_metrics"] = {k: v for k, v in result.metrics.items()}
     manifest["log_history_tail"] = trainer.state.log_history[-5:]
     trainer.save_model(str(args.output_dir))
     tokenizer.save_pretrained(str(args.output_dir))
+    if args.pipeline_check:
+        summary = summarize_pipeline_check(
+            trainer.state.log_history, getattr(trainer.state, "global_step", None), args.pipeline_steps,
+            seconds, round(torch.cuda.max_memory_allocated() / 2 ** 30, 2),
+            describe_adapter_files(args.output_dir))
+        manifest["pipeline_check"] = summary
+        print(json.dumps(summary, indent=2))
+        if not summary["ok"]:
+            raise RuntimeError("uji alur GAGAL: " + "; ".join(summary["problems"]))
     return manifest
 
 
@@ -470,6 +546,14 @@ def build_parser():
                     help="muat model + LoRA + trainer + periksa satu batch, lalu berhenti; tanpa training")
     ap.add_argument("--confirm-smoke-only-no-training", action="store_true",
                     help="pernyataan pemilik bahwa ini hanya uji pemuatan (DECISIONS D11), bukan training")
+    ap.add_argument("--pipeline-check", action="store_true",
+                    help="uji alur (DECISIONS D33): beberapa langkah optimizer + simpan adapter; bukan training")
+    ap.add_argument("--confirm-pipeline-check-d33", action="store_true",
+                    help="pernyataan pemilik bahwa ini hanya uji alur sesuai DECISIONS D33")
+    ap.add_argument("--pipeline-steps", type=int, default=PIPELINE_DEFAULT_STEPS,
+                    help=f"langkah optimizer untuk --pipeline-check (1 sampai {PIPELINE_MAX_STEPS})")
+    ap.add_argument("--expect-train-sha256", default="",
+                    help="tolak bila sha256 berkas --train berbeda (wajib untuk --pipeline-check)")
     ap.add_argument("--confirm-phase1-gate-cleared", action="store_true",
                     help="pernyataan pemilik bahwa gerbang Fase 1 ROADMAP terpenuhi; wajib untuk melatih")
     return ap
@@ -477,10 +561,15 @@ def build_parser():
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
-    if args.smoke and args.dry_run:
+    if args.pipeline_check:
+        reason = pipeline_refusal(args)
+        if reason:
+            print(f"DITOLAK: {reason}", file=sys.stderr)
+            return EXIT_REFUSED
+    elif args.smoke and args.dry_run:
         print("DITOLAK: --smoke dan --dry-run tidak boleh dipakai bersamaan.", file=sys.stderr)
         return EXIT_REFUSED
-    if args.smoke:
+    elif args.smoke:
         if not args.confirm_smoke_only_no_training:
             print("DITOLAK: --smoke butuh --confirm-smoke-only-no-training (DECISIONS D11).",
                   file=sys.stderr)
@@ -490,6 +579,16 @@ def main(argv=None):
               "Jalankan --dry-run, atau beri --confirm-phase1-gate-cleared hanya bila pemilik "
               "menyatakan gerbang terpenuhi.", file=sys.stderr)
         return EXIT_REFUSED
+    if args.expect_train_sha256:
+        try:
+            actual = [sha256_file(p) for p in args.train]
+        except OSError as e:
+            print(f"DATA/TOKENIZER GAGAL: {type(e).__name__}: {e}", file=sys.stderr)
+            return EXIT_DATA
+        if actual != [args.expect_train_sha256] * len(actual) or len(actual) != 1:
+            print("DITOLAK: sha256 berkas --train tidak sama dengan --expect-train-sha256 "
+                  "(atau lebih dari satu berkas diberikan).", file=sys.stderr)
+            return EXIT_REFUSED
     if not args.dry_run:
         limit_to_one_gpu()
     try:
@@ -504,6 +603,10 @@ def main(argv=None):
         val_rows, dropped_va = ((build_rows(tok, val_pairs, ids, args.max_len, args.system,
                                             args.drop_too_long)) if val_pairs else ([], 0))
         check_rows_masking(train_rows + val_rows, ids)
+        if args.pipeline_check:
+            needed = args.pipeline_steps * args.batch_size * args.grad_accum
+            if len(train_rows) < needed:
+                raise ValueError(f"--pipeline-check butuh minimal {needed} baris latih, hanya {len(train_rows)}")
         mismatch = boundary_mismatches(tok, train_pairs + val_pairs, args.system)
     except (ValueError, OSError) as e:
         print(f"DATA/TOKENIZER GAGAL: {type(e).__name__}: {e}", file=sys.stderr)
@@ -526,7 +629,8 @@ def main(argv=None):
         "response_tokens_supervised": sum(sum(1 for v in r["labels"] if v != IGNORE) for r in train_rows),
         "tokens_total": sum(len(r["input_ids"]) for r in train_rows),
         "dry_run": bool(args.dry_run),
-        "mode": "dry_run" if args.dry_run else ("smoke" if args.smoke else "train"),
+        "mode": ("pipeline_check" if args.pipeline_check else "dry_run" if args.dry_run
+                 else "smoke" if args.smoke else "train"),
     }
     print(json.dumps(manifest, indent=2, ensure_ascii=False))
     if args.dry_run:
@@ -540,7 +644,8 @@ def main(argv=None):
         manifest["error"] = f"{type(e).__name__}: {e}"
         raise
     finally:
-        (args.output_dir / ("smoke_manifest.json" if args.smoke else "train_manifest.json")).write_text(
+        (args.output_dir / ("pipeline_check_manifest.json" if args.pipeline_check
+                            else "smoke_manifest.json" if args.smoke else "train_manifest.json")).write_text(
             json.dumps(manifest, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
     return 0
 
