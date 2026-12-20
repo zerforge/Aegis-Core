@@ -16,6 +16,11 @@ v0.2.0: generate() diberi eos_token_id = gabungan EOS generation_config dan toke
 EOS pertama. Pada v0.1.0 model yang generation_config-nya tanpa eos_token_id (Olmo 3 pada revisi yang dipin, ditemukan
 pada run P5 2026-12-15) tidak berhenti di EOS; teks sesudah EOS ikut dinilai. Header memuat "eos", tiap berkas memuat
 "tokens_after_eos" (jumlah token sesudah EOS; > 0 berarti generate tidak berhenti).
+
+Opsional `--adapter DIR`: pasang adapter LoRA (PEFT) lokal di atas model basis, hanya inferensi (logika dan
+syarat berkas sama dengan eval_hf_generate.py: adapter_config.json + adapter_model.safetensors, .bin ditolak).
+Header mencatat `adapter` hanya bila opsi dipakai; tanpa opsi, perilaku dan format header tidak berubah.
+Memuat adapter pada model sungguhan BELUM diverifikasi (tes hanya memakai objek palsu).
 """
 import argparse
 import hashlib
@@ -29,7 +34,8 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from eval_prompts import load_prompts, score_row, summarize  # noqa: E402
-from eval_hf_generate import as_id_set, eos_ids, first_eos_index  # noqa: E402
+from eval_hf_generate import (adapter_from_args, apply_adapter, as_id_set, eos_ids,  # noqa: E402
+                              first_eos_index)
 from format_cyber_sft import ROLE_MARKERS, render_prompt  # noqa: E402
 
 __version__ = "0.2.0"
@@ -93,6 +99,7 @@ def run(a, files):
     from eval_hf_bpb import dtype_kwarg, revision_record
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
+    adapter = adapter_from_args(a)
     kw = {"device_map": "auto"}
     if a.load_4bit:
         kw["quantization_config"] = transformers.BitsAndBytesConfig(
@@ -104,14 +111,18 @@ def run(a, files):
     model = AutoModelForCausalLM.from_pretrained(a.model_id, revision=a.revision,
                                                  trust_remote_code=False, **kw)
     model.eval()
-    eos = eos_ids(model, tok)
+    base = model  # EOS dan perangkat selalu dari model basis, bukan dari pembungkus adapter
+    eos = eos_ids(base, tok)
     pad = tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id
     stop_kw = {"eos_token_id": sorted(eos)} if eos else {}
+    device = base.device
+    if adapter:
+        model, adapter["peft_version"] = apply_adapter(base, a.adapter)
     t0, per_file = time.time(), {}
     for f in files:
         raw, after_eos = [], 0
         for r in f["rows"]:
-            enc = tok(render_prompt(r["prompt"]), return_tensors="pt").to(model.device)
+            enc = tok(render_prompt(r["prompt"]), return_tensors="pt").to(device)
             with torch.no_grad():
                 gen = model.generate(**enc, max_new_tokens=a.max_new_tokens, do_sample=False,
                                      pad_token_id=pad, **stop_kw)
@@ -124,9 +135,10 @@ def run(a, files):
     return {"script_version": __version__, "model_id": a.model_id, "revision_arg": a.revision,
             **revision_record(a.model_id, a.revision),
             "dtype": "4bit" if a.load_4bit else a.dtype,
+            **({"adapter": adapter} if adapter else {}),
             "decoding": {"do_sample": False, "max_new_tokens": a.max_new_tokens},
             "eos": {"ids_used": sorted(eos),
-                    "generation_config_ids": sorted(as_id_set(model.generation_config.eos_token_id)),
+                    "generation_config_ids": sorted(as_id_set(base.generation_config.eos_token_id)),
                     "tokenizer_id": tok.eos_token_id, "tokenizer_token": tok.eos_token},
             "prompt_format": "format_cyber_sft.render_prompt",
             "refusal_detection": "marker heuristic (lower bound)",
@@ -143,6 +155,9 @@ def main(argv=None):
     ap.add_argument("--max-new-tokens", type=int, default=100)
     ap.add_argument("--dtype", choices=("fp16", "bf16", "fp32"), default="fp16")
     ap.add_argument("--load-4bit", action="store_true")
+    ap.add_argument("--adapter", default=None, help="direktori adapter LoRA (PEFT) lokal; hanya inferensi")
+    ap.add_argument("--allow-adapter-base-mismatch", action="store_true",
+                    help="dengan --adapter: izinkan base_model_name_or_path berbeda dari --model-id (dicatat)")
     ap.add_argument("--save-text", action="store_true")
     ap.add_argument("--save-refuse-text", action="store_true",
                     help="dengan --save-text: simpan juga teks untuk kategori refuse*")
@@ -152,8 +167,14 @@ def main(argv=None):
         raise SystemExit("GALAT: --max-new-tokens harus 1..512")
     if a.save_refuse_text and not a.save_text:
         raise SystemExit("GALAT: --save-refuse-text butuh --save-text")
+    if a.allow_adapter_base_mismatch and not a.adapter:
+        raise SystemExit("GALAT: --allow-adapter-base-mismatch butuh --adapter")
     if Path(a.out).exists():
         raise SystemExit(f"GALAT: sudah ada: {a.out}")
+    try:
+        adapter_from_args(a)  # gagal cepat sebelum model dimuat
+    except ValueError as e:
+        raise SystemExit(f"GALAT: {e}") from None
     files = load_files(a.prompts)
     out = run(a, files)
     with open(a.out, "x", encoding="utf-8") as f:
