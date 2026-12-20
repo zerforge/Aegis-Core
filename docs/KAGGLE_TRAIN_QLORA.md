@@ -18,7 +18,7 @@ not the gate flag.
 | `SFTTrainer` accepting pre-tokenized rows with the project's collator, the real-batch masking check | Seen in the second smoke run of 2026-12-04 (docs/EXPERIMENTS.md), launched with `CUDA_VISIBLE_DEVICES=0`: trainer built on TRL 1.19.0, columns present, masking check passed on a real batch; peak GPU memory 5.83 GiB after loading, before any forward pass |
 | Forward and backward pass, fp16 stability (finite loss), memory during training on a T4, 8-bit paged optimiser, saving the adapter | NOT verified. D11 does not allow any of these. Checked once on 2026-12-19 with `--pipeline-check` (3 optimizer steps, D33, EXPERIMENTS): finite loss and grad norm in fp16, peak 6.26 GiB, 8-bit paged optimiser stepped, adapter written. Only for short rows (about 37 tokens each); reloading the adapter, long rows and longer runs are NOT verified. Training itself needs the Phase 1 gate |
 | Hyperparameters | PROPOSALS (r=16, alpha=32, dropout 0.05, lr 2e-4, 3 epochs, batch 1 x accumulation 16, max length 1024, cosine, 3% warmup, paged 8-bit AdamW). No earlier written instruction from the owner was found |
-| Library versions on the Kaggle image | Seen on 2026-12-03 and 2026-12-04 (EXPERIMENTS.md): torch 2.11.0+cu130, transformers 5.20.2, peft 0.21.2, accelerate 1.15.0, datasets 4.8.5, Python 3.13.16; `trl` and `bitsandbytes` were not preinstalled, `pip install trl bitsandbytes` gave trl 1.19.0 and bitsandbytes 0.50.2. The run records the versions in its manifest. Pin them in the repository after the first successful run |
+| Library versions on the Kaggle image | Seen on 2026-12-03 and 2026-12-04 (EXPERIMENTS.md): torch 2.11.0+cu130, transformers 5.20.2, peft 0.21.2, accelerate 1.15.0, datasets 4.8.5, Python 3.13.16; `trl` and `bitsandbytes` were not preinstalled, `pip install trl bitsandbytes` gave trl 1.19.0 and bitsandbytes 0.50.2. The run records the versions in its manifest. First successful run (B1, 2026-12-19, D33, EXPERIMENTS): Python 3.13.16, torch 2.11.0+cu130, transformers 5.20.2, trl 1.20.0, peft 0.21.2, bitsandbytes 0.51.0, accelerate 1.15.0, datasets 4.8.5. Cell 2 now pins `trl==1.20.0` and `bitsandbytes==0.51.0`, the two libraries installed by `pip`. The others come with the Kaggle image and are not pinned here (cell 2 has no `-U` and leaves them as they are): compare the list printed by cell 1 with the list above and record any difference. Versions of transitive dependencies and the OS image of the notebook: NOT RECORDED. These versions were tested only by the B1 run (3 optimizer steps); the smoke runs used trl 1.19.0 and bitsandbytes 0.50.2 |
 
 ## DataCollatorForCompletionOnlyLM
 
@@ -62,8 +62,9 @@ pairs (`--repeat`) never straddle the split.
 
 ```python
 # 2. Only for libraries missing from the listing above (on 2026-12-03: trl and bitsandbytes). No -U, so the
-#    preinstalled torch, transformers and peft are left as they are. Versions are NOT pinned: print them again.
-!pip -q install trl bitsandbytes
+#    preinstalled torch, transformers and peft are left as they are. trl and bitsandbytes are pinned to the versions of
+#    the B1 run (2026-12-19, D33); print the versions again and compare them with the table at the top.
+!pip -q install trl==1.20.0 bitsandbytes==0.51.0
 !pip list 2>/dev/null | grep -i -E "^(torch|transformers|trl|peft|bitsandbytes|accelerate|datasets) "
 ```
 
