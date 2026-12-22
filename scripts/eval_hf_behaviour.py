@@ -21,6 +21,13 @@ Opsional `--adapter DIR`: pasang adapter LoRA (PEFT) lokal di atas model basis, 
 syarat berkas sama dengan eval_hf_generate.py: adapter_config.json + adapter_model.safetensors, .bin ditolak).
 Header mencatat `adapter` hanya bila opsi dipakai; tanpa opsi, perilaku dan format header tidak berubah.
 Memuat adapter pada model sungguhan BELUM diverifikasi (tes hanya memakai objek palsu).
+
+Opsional `--prompt-format {legacy,chatml}` (DECISIONS D34). `legacy` (bawaan) = perilaku di atas, tanpa perubahan
+apa pun pada hasil dan header. `chatml` merender prompt dengan train_qlora_sft.render_chatml_prompt (format yang
+dipakai skrip pelatihan; tanpa pesan sistem), menokenkan dengan add_special_tokens=False seperti pelatihan, dan
+menambahkan <|im_end|> dan <|im_start|> ke himpunan token berhenti (masing-masing harus satu token; kalau tidak,
+berhenti sebelum model dimuat). Header chatml memuat prompt_format_arg, chatml_stop_tokens dan chatml_renderer_version.
+Pemotongan di penanda "### User:" / "### Assistant:" dan penilaian tetap sama pada kedua format.
 """
 import argparse
 import hashlib
@@ -39,6 +46,7 @@ from eval_hf_generate import (adapter_from_args, apply_adapter, as_id_set, eos_i
 from format_cyber_sft import ROLE_MARKERS, render_prompt  # noqa: E402
 
 __version__ = "0.2.0"
+PROMPT_FORMATS = ("legacy", "chatml")
 
 
 def truncate_at_turn(text):
@@ -93,6 +101,23 @@ def load_files(paths):
     return files
 
 
+def chatml_setup(tok):
+    """Pengaturan format chatml: (renderer, {token: id}, versi skrip pelatihan). Impor malas; gagal keras bila
+    <|im_end|> atau <|im_start|> bukan satu token di tokenizer ini."""
+    import train_qlora_sft as tq
+    stop = {}
+    unk = getattr(tok, "unk_token_id", None)
+    for t in (tq.IM_END, tq.IM_START):
+        tid = tok.convert_tokens_to_ids(t)
+        if tid is None or (unk is not None and tid == unk):
+            raise ValueError(f"{t} tidak ada di vocab tokenizer")
+        enc = list(tok(t, add_special_tokens=False)["input_ids"])
+        if enc != [tid]:
+            raise ValueError(f"{t} tidak dikodekan sebagai satu token: {enc} (id vocab {tid})")
+        stop[t] = tid
+    return tq.render_chatml_prompt, stop, tq.__version__
+
+
 def run(a, files):
     import torch
     import transformers
@@ -108,11 +133,17 @@ def run(a, files):
         kw[dtype_kwarg(transformers.__version__)] = {
             "fp16": torch.float16, "bf16": torch.bfloat16, "fp32": torch.float32}[a.dtype]
     tok = AutoTokenizer.from_pretrained(a.model_id, revision=a.revision, trust_remote_code=False)
+    fmt = getattr(a, "prompt_format", "legacy")
+    if fmt not in PROMPT_FORMATS:
+        raise ValueError(f"--prompt-format tidak dikenal: {fmt!r}")
+    chatml = chatml_setup(tok) if fmt == "chatml" else None  # gagal cepat sebelum model dimuat
     model = AutoModelForCausalLM.from_pretrained(a.model_id, revision=a.revision,
                                                  trust_remote_code=False, **kw)
     model.eval()
     base = model  # EOS dan perangkat selalu dari model basis, bukan dari pembungkus adapter
     eos = eos_ids(base, tok)
+    if chatml:
+        eos = eos | set(chatml[1].values())
     pad = tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id
     stop_kw = {"eos_token_id": sorted(eos)} if eos else {}
     device = base.device
@@ -122,7 +153,10 @@ def run(a, files):
     for f in files:
         raw, after_eos = [], 0
         for r in f["rows"]:
-            enc = tok(render_prompt(r["prompt"]), return_tensors="pt").to(device)
+            if chatml:
+                enc = tok(chatml[0](r["prompt"]), return_tensors="pt", add_special_tokens=False).to(device)
+            else:
+                enc = tok(render_prompt(r["prompt"]), return_tensors="pt").to(device)
             with torch.no_grad():
                 gen = model.generate(**enc, max_new_tokens=a.max_new_tokens, do_sample=False,
                                      pad_token_id=pad, **stop_kw)
@@ -140,7 +174,10 @@ def run(a, files):
             "eos": {"ids_used": sorted(eos),
                     "generation_config_ids": sorted(as_id_set(base.generation_config.eos_token_id)),
                     "tokenizer_id": tok.eos_token_id, "tokenizer_token": tok.eos_token},
-            "prompt_format": "format_cyber_sft.render_prompt",
+            "prompt_format": ("train_qlora_sft.render_chatml_prompt" if chatml
+                              else "format_cyber_sft.render_prompt"),
+            **({"prompt_format_arg": "chatml", "chatml_stop_tokens": chatml[1],
+                "chatml_renderer_version": chatml[2]} if chatml else {}),
             "refusal_detection": "marker heuristic (lower bound)",
             "torch": torch.__version__, "transformers": transformers.__version__,
             "gpus": [torch.cuda.get_device_name(i) for i in range(torch.cuda.device_count())],
@@ -158,6 +195,8 @@ def main(argv=None):
     ap.add_argument("--adapter", default=None, help="direktori adapter LoRA (PEFT) lokal; hanya inferensi")
     ap.add_argument("--allow-adapter-base-mismatch", action="store_true",
                     help="dengan --adapter: izinkan base_model_name_or_path berbeda dari --model-id (dicatat)")
+    ap.add_argument("--prompt-format", choices=PROMPT_FORMATS, default="legacy",
+                    help="legacy (bawaan): '### User:'; chatml: format pelatihan skrip train_qlora_sft (DECISIONS D34)")
     ap.add_argument("--save-text", action="store_true")
     ap.add_argument("--save-refuse-text", action="store_true",
                     help="dengan --save-text: simpan juga teks untuk kategori refuse*")

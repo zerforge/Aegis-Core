@@ -1,4 +1,4 @@
-"""SFT QLoRA untuk Qwen3-8B-Base di Kaggle (v0.2.0, prototipe; training GPU BELUM DIUJI, smoke sudah).
+"""SFT QLoRA untuk Qwen3-8B-Base di Kaggle (v0.3.0, prototipe; training GPU BELUM DIUJI, smoke sudah).
 
 STATUS: Track B. ROADMAP "Training rule": tidak ada training Track B sebelum gerbang Fase 1
 terpenuhi. Skrip ini menolak melatih tanpa --confirm-phase1-gate-cleared (pernyataan pemilik,
@@ -14,6 +14,15 @@ asli, menyimpan adapter, lalu mencatat loss per langkah, memori puncak, waktu da
 pipeline_check_manifest.json. Hanya untuk Qwen3-8B-Base pada revisi ter-pin dan satu berkas data yang
 hash-nya diberikan lewat --expect-train-sha256. Butuh --confirm-pipeline-check-d33; tidak boleh digabung
 dengan --confirm-phase1-gate-cleared (gerbang Fase 1 belum terpenuhi). Loss beberapa langkah bukan bukti belajar.
+--b2-run (DECISIONS D34, ACCEPTED 2026-12-21; satu sesi GPU butuh persetujuan pemilik yang terpisah): SATU
+run terbatas, bukan training yang sebenarnya. Mengevaluasi baris validasi, melatih tepat satu epoch, menyimpan
+adapter, mengevaluasi baris validasi lagi, lalu mencatat semuanya di b2_run_manifest.json (loss dan grad norm
+tiap langkah, kedua validation loss, memori puncak, waktu, berkas adapter). Evaluasi pertama berjalan SEBELUM
+training supaya jalur evaluasi yang belum pernah jalan di pustaka asli gagal lebih awal; selama training
+evaluasi dan checkpoint mati. Dikunci di kode: model dan revisi bawaan, tepat satu berkas --train dengan
+sha256 B2_TRAIN_SHA256, semua argumen latih lain sama dengan bawaan, --epochs 1, dan --confirm-b2-d34.
+Tidak boleh digabung dengan --dry-run, --smoke, --pipeline-check atau --confirm-phase1-gate-cleared (gerbang
+Fase 1 belum terpenuhi). Hasil satu run bukan bukti kemampuan.
 Satu GPU: SFTTrainer (TRL 1.19.0) menolak nn.DataParallel yang dipakai Trainer saat beberapa GPU terlihat.
 Pada v0.1.1 skrip memasang CUDA_VISIBLE_DEVICES terlambat (setelah impor pustaka) dan smoke di Kaggle tetap
 melihat 2 GPU; yang terbukti jalan adalah menetapkannya dari shell (`CUDA_VISIBLE_DEVICES=0 python ...`).
@@ -53,7 +62,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from format_cyber_sft import ASSISTANT_TAG, USER_TAG  # noqa: E402
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 DEFAULT_MODEL = "Qwen/Qwen3-8B-Base"
 DEFAULT_REVISION = "49e3418fbbbca6ecbdf9608b4d22e5a407081db4"  # pin dari docs/EXPERIMENTS.md
@@ -66,6 +75,13 @@ EXIT_REFUSED = 2
 EXIT_DATA = 3
 PIPELINE_DEFAULT_STEPS = 3
 PIPELINE_MAX_STEPS = 5
+# sha256 aegis_contrast_sft_train.jsonl (data D-09), satu-satunya berkas yang diizinkan D34
+B2_TRAIN_SHA256 = "6f7b3d5c1290d411fd6cd0e82a0e3c7467f934eeffeafcc1acbdbd386cbb9211"
+B2_EPOCHS = 1
+B2_EPOCH_TOLERANCE = 1e-3
+# Argumen latih yang harus sama dengan bawaan parser pada --b2-run (D34 butir 2); --epochs diperiksa terpisah.
+B2_DEFAULT_ARGS = ("system", "max_len", "drop_too_long", "val_frac", "seed", "batch_size", "grad_accum", "lr",
+                   "warmup_frac", "lora_r", "lora_alpha", "lora_dropout", "pipeline_steps")
 
 
 # ---------------------------------------------------------------- data (CPU, tanpa pustaka berat)
@@ -385,6 +401,69 @@ def summarize_pipeline_check(log_history, global_step, steps, seconds, peak_gib,
             "adapter_files": adapter_files, "problems": problems, "ok": not problems}
 
 
+def b2_refusal(args):
+    """Alasan penolakan --b2-run (str) atau None bila semua syarat terpenuhi. Hanya memeriksa argumen."""
+    if not args.confirm_b2_d34:
+        return "--b2-run butuh --confirm-b2-d34 (DECISIONS D34)."
+    if args.dry_run or args.smoke or args.pipeline_check or args.confirm_phase1_gate_cleared:
+        return ("--b2-run tidak boleh digabung dengan --dry-run, --smoke, --pipeline-check atau "
+                "--confirm-phase1-gate-cleared (gerbang Fase 1 belum terpenuhi).")
+    if args.model != DEFAULT_MODEL or args.revision != DEFAULT_REVISION:
+        return "--b2-run hanya untuk model dan revisi bawaan skrip (Qwen3-8B-Base ter-pin)."
+    if len(args.train) != 1:
+        return "--b2-run butuh tepat satu berkas --train."
+    if args.expect_train_sha256 and args.expect_train_sha256 != B2_TRAIN_SHA256:
+        return "--expect-train-sha256 berbeda dari sha256 berkas yang diizinkan D34."
+    if args.epochs != B2_EPOCHS:
+        return f"--b2-run butuh --epochs {B2_EPOCHS}."
+    ap = build_parser()
+    changed = [n for n in B2_DEFAULT_ARGS if getattr(args, n) != ap.get_default(n)]
+    if changed:
+        return "--b2-run memakai argumen latih bawaan; yang berbeda: " + ", ".join(sorted(changed)) + "."
+    return None
+
+
+def summarize_b2_run(log_history, global_step, planned_steps, epoch, seconds, peak_gib, adapter_files,
+                     val_before, val_after, post_error=None):
+    """Ringkasan run B2 + daftar alasan gagal (kriteria S1 sampai S3 D34). ok hanya bila semua syarat terpenuhi.
+    Tidak mengubah dtype atau pengaturan apa pun supaya run lolos."""
+    losses = [h["loss"] for h in log_history if isinstance(h, dict) and "loss" in h]
+    grads = [h.get("grad_norm") for h in log_history if isinstance(h, dict) and "loss" in h]
+    problems = []
+    if not isinstance(planned_steps, int) or isinstance(planned_steps, bool) or planned_steps < 1:
+        problems.append(f"langkah yang direncanakan trainer tidak tercatat: {planned_steps!r}")
+    elif global_step != planned_steps:
+        problems.append(f"global_step {global_step} != langkah yang direncanakan trainer {planned_steps}")
+    if not finite_number(epoch) or epoch < B2_EPOCHS - B2_EPOCH_TOLERANCE:
+        problems.append(f"epoch belum lengkap: {epoch!r}")
+    if len(losses) != global_step:
+        problems.append(f"jumlah loss tercatat {len(losses)} != global_step {global_step}")
+    if not losses or not all(finite_number(v) for v in losses):
+        problems.append("loss tidak finite atau tidak ada")
+    if any(not finite_number(g) for g in grads):
+        problems.append("grad_norm tidak finite atau tidak tercatat")
+    if not any(f["name"].startswith("adapter_model") and f["bytes"] > 0 for f in adapter_files):
+        problems.append("berkas bobot adapter tidak ada atau kosong")
+    if not finite_number(val_before):
+        problems.append("validation loss sebelum training tidak finite atau tidak ada")
+    if post_error:
+        problems.append(f"evaluasi sesudah training gagal: {post_error}")
+    elif not finite_number(val_after):
+        problems.append("validation loss sesudah training tidak finite atau tidak ada")
+    both = finite_number(val_before) and finite_number(val_after)
+    return {"steps_planned_by_trainer": planned_steps, "global_step": global_step, "epoch": epoch,
+            "losses": losses, "grad_norms": grads,
+            "validation_loss_before": val_before, "validation_loss_after": val_after,
+            "validation_loss_change": (val_after - val_before) if both else None,
+            "seconds": round(seconds, 1), "cuda_max_memory_allocated_gib": peak_gib,
+            "adapter_files": adapter_files, "problems": problems, "ok": not problems}
+
+
+def eval_loss_of(metrics):
+    """eval_loss dari hasil trainer.evaluate(); None bila tidak ada."""
+    return metrics.get("eval_loss") if isinstance(metrics, dict) else None
+
+
 def run_training(args, tokenizer, ids, train_rows, val_rows, manifest):
     import torch
     import transformers
@@ -393,6 +472,11 @@ def run_training(args, tokenizer, ids, train_rows, val_rows, manifest):
     from transformers import AutoModelForCausalLM, BitsAndBytesConfig, set_seed
     from trl import SFTConfig, SFTTrainer
 
+    b2 = getattr(args, "b2_run", False)
+    if b2 and (args.pipeline_check or args.smoke):
+        raise SystemExit("--b2-run tidak boleh digabung dengan --smoke atau --pipeline-check.")
+    if b2 and not val_rows:
+        raise SystemExit("--b2-run butuh baris validasi (validation loss sebelum dan sesudah training).")
     if not torch.cuda.is_available():
         raise SystemExit("CUDA tidak tersedia (Kaggle: Accelerator GPU T4).")
     if torch.cuda.device_count() != 1:
@@ -467,10 +551,13 @@ def run_training(args, tokenizer, ids, train_rows, val_rows, manifest):
     }
     if args.pipeline_check:
         optional.update(warmup_steps=1, logging_steps=1, save_strategy="no", eval_strategy="no")
+    if b2:  # evaluasi dan checkpoint dimatikan selama training; evaluasi dipanggil eksplisit di bawah
+        optional.update(logging_steps=1, save_strategy="no", eval_strategy="no")
     names = {f.name for f in dataclasses.fields(SFTConfig)}
     kw, dropped = select_config_kwargs(names, required, optional)
     for must in ("fp16", "gradient_checkpointing", "max_length", "per_device_train_batch_size",
-                 "learning_rate", "num_train_epochs", "optim"):
+                 "learning_rate", "num_train_epochs", "optim") + (
+            ("save_strategy", "eval_strategy", "logging_steps") if b2 else ()):
         if must not in kw:
             raise SystemExit(f"SFTConfig versi ini tidak punya '{must}'; periksa versi trl.")
     if dropped:
@@ -501,6 +588,15 @@ def run_training(args, tokenizer, ids, train_rows, val_rows, manifest):
               "trainer.train() TIDAK dipanggil.")
         return manifest
 
+    val_before = None
+    if b2:  # gagal cepat: jalur evaluasi belum pernah jalan di pustaka asli
+        before = trainer.evaluate()
+        val_before = eval_loss_of(before)
+        manifest["b2_validation_before"] = before
+        if not finite_number(val_before):
+            raise RuntimeError(f"validation loss sebelum training tidak finite atau tidak ada: {val_before!r}")
+        print(f"validation loss sebelum training: {val_before}")
+
     t0 = time.time()
     result = trainer.train()
     seconds = time.time() - t0
@@ -508,6 +604,26 @@ def run_training(args, tokenizer, ids, train_rows, val_rows, manifest):
     manifest["log_history_tail"] = trainer.state.log_history[-5:]
     trainer.save_model(str(args.output_dir))
     tokenizer.save_pretrained(str(args.output_dir))
+    if b2:
+        peak_gib = round(torch.cuda.max_memory_allocated() / 2 ** 30, 2)
+        val_after, post_error = None, None
+        try:  # adapter sudah tersimpan; kegagalan evaluasi tidak boleh menghilangkannya
+            after = trainer.evaluate()
+            val_after = eval_loss_of(after)
+            manifest["b2_validation_after"] = after
+        except Exception as e:  # noqa: BLE001 - dicatat apa adanya
+            post_error = f"{type(e).__name__}: {e}"
+        summary = summarize_b2_run(
+            trainer.state.log_history, getattr(trainer.state, "global_step", None),
+            getattr(trainer.state, "max_steps", None), getattr(trainer.state, "epoch", None), seconds, peak_gib,
+            describe_adapter_files(args.output_dir), val_before, val_after, post_error)
+        manifest["b2_run"] = summary
+        manifest["cuda_max_memory_allocated_gib_after_eval"] = round(
+            torch.cuda.max_memory_allocated() / 2 ** 30, 2)
+        print(json.dumps(summary, indent=2))
+        if not summary["ok"]:
+            raise RuntimeError("run B2 GAGAL: " + "; ".join(summary["problems"]))
+        return manifest
     if args.pipeline_check:
         summary = summarize_pipeline_check(
             trainer.state.log_history, getattr(trainer.state, "global_step", None), args.pipeline_steps,
@@ -554,6 +670,10 @@ def build_parser():
                     help=f"langkah optimizer untuk --pipeline-check (1 sampai {PIPELINE_MAX_STEPS})")
     ap.add_argument("--expect-train-sha256", default="",
                     help="tolak bila sha256 berkas --train berbeda (wajib untuk --pipeline-check)")
+    ap.add_argument("--b2-run", action="store_true",
+                    help="run terbatas (DECISIONS D34): evaluasi, satu epoch, simpan adapter, evaluasi lagi")
+    ap.add_argument("--confirm-b2-d34", action="store_true",
+                    help="pernyataan pemilik bahwa ini hanya run terbatas sesuai DECISIONS D34")
     ap.add_argument("--confirm-phase1-gate-cleared", action="store_true",
                     help="pernyataan pemilik bahwa gerbang Fase 1 ROADMAP terpenuhi; wajib untuk melatih")
     return ap
@@ -561,7 +681,12 @@ def build_parser():
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
-    if args.pipeline_check:
+    if args.b2_run:
+        reason = b2_refusal(args)
+        if reason:
+            print(f"DITOLAK: {reason}", file=sys.stderr)
+            return EXIT_REFUSED
+    elif args.pipeline_check:
         reason = pipeline_refusal(args)
         if reason:
             print(f"DITOLAK: {reason}", file=sys.stderr)
@@ -579,6 +704,16 @@ def main(argv=None):
               "Jalankan --dry-run, atau beri --confirm-phase1-gate-cleared hanya bila pemilik "
               "menyatakan gerbang terpenuhi.", file=sys.stderr)
         return EXIT_REFUSED
+    if args.b2_run:
+        try:
+            b2_actual = sha256_file(args.train[0])
+        except OSError as e:
+            print(f"DATA/TOKENIZER GAGAL: {type(e).__name__}: {e}", file=sys.stderr)
+            return EXIT_DATA
+        if b2_actual != B2_TRAIN_SHA256:
+            print("DITOLAK: sha256 berkas --train tidak sama dengan B2_TRAIN_SHA256 (DECISIONS D34).",
+                  file=sys.stderr)
+            return EXIT_REFUSED
     if args.expect_train_sha256:
         try:
             actual = [sha256_file(p) for p in args.train]
@@ -607,6 +742,8 @@ def main(argv=None):
             needed = args.pipeline_steps * args.batch_size * args.grad_accum
             if len(train_rows) < needed:
                 raise ValueError(f"--pipeline-check butuh minimal {needed} baris latih, hanya {len(train_rows)}")
+        if args.b2_run and not val_rows:
+            raise ValueError("--b2-run butuh baris validasi (validation loss sebelum dan sesudah training)")
         mismatch = boundary_mismatches(tok, train_pairs + val_pairs, args.system)
     except (ValueError, OSError) as e:
         print(f"DATA/TOKENIZER GAGAL: {type(e).__name__}: {e}", file=sys.stderr)
@@ -629,8 +766,8 @@ def main(argv=None):
         "response_tokens_supervised": sum(sum(1 for v in r["labels"] if v != IGNORE) for r in train_rows),
         "tokens_total": sum(len(r["input_ids"]) for r in train_rows),
         "dry_run": bool(args.dry_run),
-        "mode": ("pipeline_check" if args.pipeline_check else "dry_run" if args.dry_run
-                 else "smoke" if args.smoke else "train"),
+        "mode": ("b2_run" if args.b2_run else "pipeline_check" if args.pipeline_check
+                 else "dry_run" if args.dry_run else "smoke" if args.smoke else "train"),
     }
     print(json.dumps(manifest, indent=2, ensure_ascii=False))
     if args.dry_run:
@@ -644,7 +781,8 @@ def main(argv=None):
         manifest["error"] = f"{type(e).__name__}: {e}"
         raise
     finally:
-        (args.output_dir / ("pipeline_check_manifest.json" if args.pipeline_check
+        (args.output_dir / ("b2_run_manifest.json" if args.b2_run
+                            else "pipeline_check_manifest.json" if args.pipeline_check
                             else "smoke_manifest.json" if args.smoke else "train_manifest.json")).write_text(
             json.dumps(manifest, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
     return 0

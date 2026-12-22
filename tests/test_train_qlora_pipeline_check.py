@@ -78,7 +78,7 @@ def no_heavy(monkeypatch):
 # ------------------------------------------------------------------ penolakan di main()
 def test_konstanta_batas():
     assert tq.PIPELINE_DEFAULT_STEPS == 3 and tq.PIPELINE_MAX_STEPS == 5
-    assert tq.__version__ == "0.2.0"
+    assert tq.__version__ == "0.3.0"
 
 
 def test_flag_mati_secara_bawaan():
