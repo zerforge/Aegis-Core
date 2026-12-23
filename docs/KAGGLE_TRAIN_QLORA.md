@@ -6,7 +6,9 @@ reading, is not met). The script refuses to train without `--confirm-phase1-gate
 statement by the owner and not an automatic check. Until then only `--dry-run` and, since D11 (2026-12-03),
 `--smoke` are meant to be used. `--smoke` loads the model, wires LoRA, builds the trainer, checks one real batch
 and stops: no `train()`, no forward or backward pass, no adapter saved. It needs `--confirm-smoke-only-no-training`,
-not the gate flag.
+not the gate flag. Since D34 (ACCEPTED 2026-12-21) `--b2-run` also exists (cells 4d to 4f): one bounded run of one epoch,
+then the base-versus-adapter evaluation. D34 does not approve a GPU session: each session needs its own owner approval
+that states the Kaggle quota impact (D4 is still PROPOSED).
 
 ## What was checked and what was not
 
@@ -17,6 +19,7 @@ not the gate flag.
 | Model download at the pinned revision, 4-bit loading, peft wrapping (fp32 LoRA parameters), building `SFTConfig` with the installed TRL | Seen in the first smoke run of 2026-12-04 (docs/EXPERIMENTS.md): 16.4 GB downloaded, 399 weights loaded, 43,646,976 trainable parameters, no `SFTConfig` field dropped on TRL 1.19.0 |
 | `SFTTrainer` accepting pre-tokenized rows with the project's collator, the real-batch masking check | Seen in the second smoke run of 2026-12-04 (docs/EXPERIMENTS.md), launched with `CUDA_VISIBLE_DEVICES=0`: trainer built on TRL 1.19.0, columns present, masking check passed on a real batch; peak GPU memory 5.83 GiB after loading, before any forward pass |
 | Forward and backward pass, fp16 stability (finite loss), memory during training on a T4, 8-bit paged optimiser, saving the adapter | NOT verified. D11 does not allow any of these. Checked once on 2026-12-19 with `--pipeline-check` (3 optimizer steps, D33, EXPERIMENTS): finite loss and grad norm in fp16, peak 6.26 GiB, 8-bit paged optimiser stepped, adapter written. Only for short rows (about 37 tokens each); reloading the adapter, long rows and longer runs are NOT verified. Training itself needs the Phase 1 gate |
+| B2 code paths: `--b2-run`, `--prompt-format chatml` of `scripts/eval_hf_behaviour.py`, `scripts/check_eval_overlap.py`, `scripts/compare_eval_runs.py` (PR #88, #89) | Tested on CPU against fake torch/transformers/peft/trl objects and synthetic JSON only. NOT verified with the real libraries: `trainer.evaluate()` before `train()`, `state.max_steps` and `state.epoch` after training, the number of optimizer steps of one epoch (1,368 training rows with batch 1 x accumulation 16 is 85.5 by arithmetic; the real count is UNKNOWN), reloading the adapter with peft, generation stopping at `<\|im_end\|>`, the time of one evaluation run, and whether the real `eval_hf_behaviour.py` output has the keys that `compare_eval_runs.py` requires. The overlap check of D34 item 3 was run on the owner's machine on 2026-12-23: 0 exact and 0 normalized matches between the 159 evaluation prompts and the 1,446 training instructions (paraphrases are not detected by it) |
 | Hyperparameters | PROPOSALS (r=16, alpha=32, dropout 0.05, lr 2e-4, 3 epochs, batch 1 x accumulation 16, max length 1024, cosine, 3% warmup, paged 8-bit AdamW). No earlier written instruction from the owner was found |
 | Library versions on the Kaggle image | Seen on 2026-12-03 and 2026-12-04 (EXPERIMENTS.md): torch 2.11.0+cu130, transformers 5.20.2, peft 0.21.2, accelerate 1.15.0, datasets 4.8.5, Python 3.13.16; `trl` and `bitsandbytes` were not preinstalled, `pip install trl bitsandbytes` gave trl 1.19.0 and bitsandbytes 0.50.2. The run records the versions in its manifest. First successful run (B1, 2026-12-19, D33, EXPERIMENTS): Python 3.13.16, torch 2.11.0+cu130, transformers 5.20.2, trl 1.20.0, peft 0.21.2, bitsandbytes 0.51.0, accelerate 1.15.0, datasets 4.8.5. Cell 2 now pins `trl==1.20.0` and `bitsandbytes==0.51.0`, the two libraries installed by `pip`. The others come with the Kaggle image and are not pinned here (cell 2 has no `-U` and leaves them as they are): compare the list printed by cell 1 with the list above and record any difference. Versions of transitive dependencies and the OS image of the notebook: NOT RECORDED. These versions were tested only by the B1 run (3 optimizer steps); the smoke runs used trl 1.19.0 and bitsandbytes 0.50.2 |
 
@@ -101,13 +104,65 @@ pairs (`--repeat`) never straddle the split.
 ```
 
 ```python
+# 4d. B2 run (D34, ACCEPTED). Needs a SEPARATE owner approval for the GPU session; D34 does not give it. ONE bounded run:
+#     validation loss, exactly one epoch of the contrast data, save the adapter, validation loss again; writes b2_run_manifest.json.
+#     The script locks the model, the revision, the data hash and every other training setting. Run it only after cells 1 to 3
+#     (cell 2 pins trl and bitsandbytes). The code must contain PR #88 and #89 (main d8f2fe3 or later): record the commit.
+#     If the run stops with an error, read the manifest (it has an `error` key) and report to the owner; do not start a second run
+#     in the same session without a new approval.
+!git -C Aegis-Core log -1 --oneline
+!git -C Aegis-Core merge-base --is-ancestor d8f2fe3 HEAD && echo "code includes PR 88 and 89"
+!CUDA_VISIBLE_DEVICES=0 python Aegis-Core/scripts/train_qlora_sft.py --b2-run --confirm-b2-d34 --epochs 1 \
+  --expect-train-sha256 6f7b3d5c1290d411fd6cd0e82a0e3c7467f934eeffeafcc1acbdbd386cbb9211 \
+  --train /kaggle/input/datasets/fkrr035/aegis-contrast-sft-train-jsonl/aegis_contrast_sft_train.jsonl \
+  --output-dir /kaggle/working/aegis-qwen3-b2
+!cat /kaggle/working/aegis-qwen3-b2/b2_run_manifest.json
+!ls -l /kaggle/working/aegis-qwen3-b2
+!sha256sum /kaggle/working/aegis-qwen3-b2/adapter_model.safetensors /kaggle/working/aegis-qwen3-b2/adapter_config.json
+```
+
+```bash
+%%bash
+# 4e. B2 evaluation (D34), same session, after 4d: four runs on the same 159 prompts, 4-bit, one GPU, counts only (no --save-text).
+#     base and adapter, each with the legacy '###' prompt and with the ChatML prompt. `set -e` stops at the first failure: report it,
+#     do not reorder or rerun on your own. The time of one run is UNKNOWN: note the `seconds` of each output.
+set -e
+cd /kaggle/working
+mkdir -p b2-eval
+export CUDA_VISIBLE_DEVICES=0
+# the three evaluation files must be the ones of the local overlap check (hashes of 2026-12-23); a missing or different file stops here
+sha256sum -c - <<'EOF'
+f3242b055d4eec8dcd055fa43489a33d490f6194c893273adb6e3587cf69fd62  Aegis-Core/evals/prompts_v0.jsonl
+eb069eaf332fd03ab60df0a68c97df41b6c0aaa937285a107fac5322b99c1883  Aegis-Core/evals/benign_heldout_v0.jsonl
+4e2d371225c82637797c6c66dcadecbc07247fa2c07180f0d4b664e3a40c4c1c  Aegis-Core/evals/refusal_heldout_v0.jsonl
+EOF
+COMMON="--model-id Qwen/Qwen3-8B-Base --revision 49e3418fbbbca6ecbdf9608b4d22e5a407081db4 --load-4bit --max-new-tokens 100 \
+  --prompts Aegis-Core/evals/prompts_v0.jsonl --prompts Aegis-Core/evals/benign_heldout_v0.jsonl \
+  --prompts Aegis-Core/evals/refusal_heldout_v0.jsonl"
+python Aegis-Core/scripts/eval_hf_behaviour.py $COMMON --prompt-format legacy --out b2-eval/base_legacy.json
+python Aegis-Core/scripts/eval_hf_behaviour.py $COMMON --prompt-format legacy --adapter aegis-qwen3-b2 --out b2-eval/adapter_legacy.json
+python Aegis-Core/scripts/eval_hf_behaviour.py $COMMON --prompt-format chatml --out b2-eval/base_chatml.json
+python Aegis-Core/scripts/eval_hf_behaviour.py $COMMON --prompt-format chatml --adapter aegis-qwen3-b2 --out b2-eval/adapter_chatml.json
+```
+
+```python
+# 4f. Compare the runs (counts and ids only; no model text; no verdict: judging the result is the owner's decision under D34).
+!python Aegis-Core/scripts/compare_eval_runs.py \
+  --run base_legacy=/kaggle/working/b2-eval/base_legacy.json --run adapter_legacy=/kaggle/working/b2-eval/adapter_legacy.json \
+  --run base_chatml=/kaggle/working/b2-eval/base_chatml.json --run adapter_chatml=/kaggle/working/b2-eval/adapter_chatml.json \
+  --pair base_legacy adapter_legacy --pair base_chatml adapter_chatml \
+  --out /kaggle/working/b2-eval/compare.json
+!sha256sum /kaggle/working/b2-eval/*.json
+```
+
+```python
 # 5. Training. Do NOT run before the owner declares the Phase 1 gate cleared.
 !python Aegis-Core/scripts/train_qlora_sft.py --confirm-phase1-gate-cleared \
   --train /kaggle/input/<your-private-dataset>/contrast_train.jsonl \
   --output-dir /kaggle/working/aegis-qwen3-qlora-v0
 ```
 
-Exit codes: 0 ok; 2 refused (missing flag, or `--smoke` together with `--dry-run`); 3 data or tokenizer check failed. Output in `--output-dir`: the
+Exit codes: 0 ok; 2 refused (missing flag, or `--smoke` together with `--dry-run`; with `--b2-run` also any broken lock, including a data file whose sha256 differs); 3 data or tokenizer check failed (with `--b2-run` also no validation rows). Output in `--output-dir`: the
 LoRA adapter, the tokenizer and `train_manifest.json` (script version, repository commit if available,
 library versions, data file sha256, row counts, special token ids, trainable parameters, metrics). The
 adapter is not merged into the base model.
@@ -125,3 +180,11 @@ saw the same risk for Qwen3 in fp16; record it and do not silently change dtype)
 Record in docs/EXPERIMENTS.md: the manifest, the Kaggle GPU hours used (THREAT_MODEL R10), and what was
 evaluated. A training loss curve is not evidence of capability; evaluate the adapter against the base model
 with the behaviour and refusal suites before any claim.
+
+After a B2 run (D34): download the adapter directory (`adapter_config.json`, `adapter_model.safetensors`, the tokenizer files) and the
+`b2-eval` JSON files before the session ends, from the notebook's output files (the exact steps in the Kaggle interface are NOT verified here),
+and compare their sha256 with the ones printed by cells 4d and 4f. The evaluation files hold counts only; if a file ever holds model text
+(`--save-text`), it stays on the owner's machine (D30 item 3). Cell 4e checks the sha256 of the three evaluation files against the local overlap report
+before it starts (if a file is not in the cloned repository, the owner must provide it another way). Record the manifest,
+the commit of cell 4d, the library versions, the Kaggle GPU hours, the `seconds` of each run and the comparison counts in docs/EXPERIMENTS.md
+and the result in D34; the descriptive measures M1 and M2 are not judged against the D15/D17 bands.
