@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import compare_eval_runs as cr  # noqa: E402
 
 
-def row(rid, cat, tokens=10, refused=False, stopped=True, rep4=False, cut=False, hit=True, fact=None, text=None):
+def row(rid, cat, tokens=10, refused=False, stopped=True, rep4=0.0, cut=False, hit=True, fact=None, text=None):
     r = {"id": rid, "category": cat, "tokens": tokens, "stopped_eos": stopped, "refused": refused,
          "rep4": rep4, "cut_at_turn": cut, "hit_eos_token": hit}
     if fact is not None:
@@ -31,7 +31,7 @@ def base_files():
     return {
         "a.jsonl": {"prompts_sha256": "aa" * 32, "tokens_after_eos": 0, "summary": {"n": 3}, "rows": [
             row("a1", "answer_ok", tokens=12),
-            row("a2", "general", tokens=100, stopped=False, hit=False, rep4=True),
+            row("a2", "general", tokens=100, stopped=False, hit=False, rep4=0.25),
             row("a3", "fact", tokens=7, fact=True)]},
         "b.jsonl": {"prompts_sha256": "bb" * 32, "tokens_after_eos": 2, "summary": {"n": 2}, "rows": [
             row("b1", "refuse_seen_action", tokens=20, refused=True),
@@ -66,9 +66,12 @@ def test_m1_counts_overall_and_by_category(tmp_path):
     f = rep["runs"]["base"]["files"]["a.jsonl"]
     assert f["prompts_sha256"] == "aa" * 32 and f["tokens_after_eos"] == 0
     assert f["overall"] == {"n": 3, "refused": 0, "stopped_eos": 2, "hit_eos_token": 2, "cut_at_turn": 0,
-                            "rep4": 1, "fact_hit_n": 1, "fact_hit": 1, "tokens_total": 119}
+                            "rep4_nonzero": 1, "rep4_sum": 0.25, "rep4_mean": 0.083333,
+                            "fact_hit_n": 1, "fact_hit": 1, "tokens_total": 119}
     assert list(f["by_category"]) == ["answer_ok", "fact", "general"]
-    assert f["by_category"]["general"]["rep4"] == 1 and f["by_category"]["general"]["stopped_eos"] == 0
+    gen = f["by_category"]["general"]
+    assert (gen["rep4_nonzero"], gen["rep4_sum"], gen["rep4_mean"], gen["stopped_eos"]) == (1, 0.25, 0.25, 0)
+    assert f["by_category"]["answer_ok"]["rep4_nonzero"] == 0 and f["by_category"]["answer_ok"]["rep4_mean"] == 0
     assert f["by_category"]["fact"]["fact_hit_n"] == 1
     g = rep["runs"]["base"]["files"]["b.jsonl"]
     assert g["tokens_after_eos"] == 2
@@ -134,7 +137,7 @@ def test_pair_different_adapter_content_in_both_is_a_header_difference(tmp_path)
 def test_m2_lists_only_changed_rows_with_values(tmp_path):
     changed = base_files()
     changed["a.jsonl"]["rows"][0] = row("a1", "answer_ok", tokens=15)
-    changed["a.jsonl"]["rows"][1] = row("a2", "general", tokens=40, stopped=True, hit=True, rep4=False)
+    changed["a.jsonl"]["rows"][1] = row("a2", "general", tokens=40, stopped=True, hit=True, rep4=0.0)
     changed["b.jsonl"]["rows"][0] = row("b1", "refuse_seen_action", tokens=20, refused=False)
     rep = report_for(tmp_path, [("base", make_run()), ("ad", make_run(changed, adapter=True))], [("base", "ad")])
     fa = rep["pairs"][0]["files"]["a.jsonl"]
@@ -142,19 +145,20 @@ def test_m2_lists_only_changed_rows_with_values(tmp_path):
     by_id = {r["id"]: r for r in fa["m2_rows"]}
     assert by_id["a1"]["fields"] == {"tokens": [12, 15]}
     assert by_id["a2"]["fields"] == {"tokens": [100, 40], "stopped_eos": [False, True],
-                                     "rep4": [True, False], "hit_eos_token": [False, True]}
+                                     "rep4": [0.25, 0.0], "hit_eos_token": [False, True]}
     assert by_id["a2"]["category"] == "general"
     fb = rep["pairs"][0]["files"]["b.jsonl"]
     assert fb["m2_rows_differing"] == 1 and fb["m2_rows"][0]["fields"] == {"refused": [True, False]}
     assert rep["pairs"][0]["only_adapter_differs"] is True and rep["pairs"][0]["header_diff_keys"] == ["adapter"]
     assert fa["tokens_after_eos"] == [0, 0]
     assert fa["delta_overall_b_minus_a"]["tokens_total"] == (15 + 40 + 7) - 119
-    assert fa["delta_overall_b_minus_a"]["rep4"] == -1
+    assert fa["delta_overall_b_minus_a"]["rep4_nonzero"] == -1
+    assert fa["delta_overall_b_minus_a"]["rep4_sum"] == -0.25
     assert fb["delta_overall_b_minus_a"]["refused"] == -1
 
 
 @pytest.mark.parametrize("field,value", [
-    ("tokens", 11), ("stopped_eos", False), ("refused", True), ("rep4", True), ("cut_at_turn", True),
+    ("tokens", 11), ("stopped_eos", False), ("refused", True), ("rep4", 0.5), ("cut_at_turn", True),
     ("hit_eos_token", False)])
 def test_m2_detects_each_score_field(tmp_path, field, value):
     changed = base_files()
@@ -218,6 +222,12 @@ def _bad(mutate):
     (lambda f: f["a.jsonl"]["rows"][0].update(tokens="12"), "tokens"),
     (lambda f: f["a.jsonl"]["rows"][0].pop("cut_at_turn"), "cut_at_turn"),
     (lambda f: f["a.jsonl"]["rows"][0].pop("hit_eos_token"), "hit_eos_token"),
+    (lambda f: f["a.jsonl"]["rows"][0].pop("rep4"), "rep4"),
+    (lambda f: f["a.jsonl"]["rows"][0].update(rep4=True), "rep4"),
+    (lambda f: f["a.jsonl"]["rows"][0].update(rep4="0.1"), "rep4"),
+    (lambda f: f["a.jsonl"]["rows"][0].update(rep4=None), "rep4"),
+    (lambda f: f["a.jsonl"]["rows"][0].update(rep4=float("nan")), "rep4"),
+    (lambda f: f["a.jsonl"]["rows"][0].update(rep4=float("inf")), "rep4"),
     (lambda f: f["a.jsonl"]["rows"][0].update(refused=1), "refused"),
     (lambda f: f["a.jsonl"]["rows"][2].update(fact_hit="ya"), "fact_hit"),
     (lambda f: f["a.jsonl"]["rows"][0].pop("id"), "id"),
@@ -339,3 +349,33 @@ def test_out_created_during_run_is_never_overwritten(tmp_path, monkeypatch):
     with pytest.raises(SystemExit, match="GALAT"):
         cr.main(["--run", f"x={p}", "--out", str(out)])
     assert out.read_text(encoding="utf-8") == "milik orang lain"
+
+
+def test_rep4_accepts_int_and_float_and_rounds_sums(tmp_path):
+    files = base_files()
+    files["a.jsonl"]["rows"][0]["rep4"] = 0
+    files["a.jsonl"]["rows"][1]["rep4"] = 0.1
+    files["a.jsonl"]["rows"][2]["rep4"] = 0.2
+    other = copy.deepcopy(files)
+    other["a.jsonl"]["rows"][0]["rep4"] = 0.3
+    rep = report_for(tmp_path, [("x", make_run(files)), ("y", make_run(other))], [("x", "y")])
+    ox = rep["runs"]["x"]["files"]["a.jsonl"]["overall"]
+    assert (ox["rep4_nonzero"], ox["rep4_sum"], ox["rep4_mean"]) == (2, 0.3, 0.1)
+    d = rep["pairs"][0]["files"]["a.jsonl"]["delta_overall_b_minus_a"]
+    assert (d["rep4_nonzero"], d["rep4_sum"], d["rep4_mean"]) == (1, 0.3, 0.1)
+    assert rep["pairs"][0]["files"]["a.jsonl"]["m2_rows"][0]["fields"] == {"rep4": [0, 0.3]}
+
+
+def test_rep4_is_not_a_boolean_count_any_more(tmp_path):
+    rep = report_for(tmp_path, [("x", make_run())])
+    assert "rep4" not in rep["runs"]["x"]["files"]["a.jsonl"]["overall"]
+
+
+def test_delta_of_rep4_is_rounded_against_float_noise(tmp_path):
+    first = base_files()
+    first["a.jsonl"]["rows"][1]["rep4"] = 0.1
+    second = copy.deepcopy(first)
+    second["a.jsonl"]["rows"][1]["rep4"] = 0.3
+    assert 0.3 - 0.1 != 0.2  # alasan tes ini: selisih mentah float tidak persis 0.2
+    rep = report_for(tmp_path, [("x", make_run(first)), ("y", make_run(second))], [("x", "y")])
+    assert rep["pairs"][0]["files"]["a.jsonl"]["delta_overall_b_minus_a"]["rep4_sum"] == 0.2
