@@ -156,6 +156,68 @@ python Aegis-Core/scripts/eval_hf_behaviour.py $COMMON --prompt-format chatml --
 ```
 
 ```python
+# D35-a. D35 session (ACCEPTED 2026-12-25): inference only, NO training. The GPU session needs a SEPARATE owner approval; D35 does not give it.
+#     Run cells 1 to 3 first (cell 2 pins trl and bitsandbytes, cell 3 clones the code). Do NOT run 4, 4b, 4c, 4d, 4e, 4f or 5 in this session.
+#     Time limit (D35 item 7, accepted): stop and report after 60 minutes of session time. The owner reads the Kaggle timer after the installs
+#     and after each run and records it; an overrun is recorded as it happened.
+#     The code must have the evaluation scripts of B2 (empty diff expected below): record the commit. If the diff is not empty, stop and report.
+!git -C Aegis-Core log -1 --oneline
+!git -C Aegis-Core diff --stat 4e31c52 HEAD -- scripts/eval_hf_behaviour.py scripts/eval_hf_generate.py scripts/train_qlora_sft.py
+```
+
+```bash
+%%bash
+# D35-b. Inputs: ONE private dataset of the owner's own account (D10: no sharing, no publication), uploaded by the owner. Replace <slug> with the
+#     dataset slug. Expected layout: d35_prompts.jsonl and the folder aegis-qwen3-b2/ with adapter_config.json and adapter_model.safetensors
+#     (the tokenizer comes from the base model, not from the adapter folder). `set -e` stops at the first failure: report it.
+#     If <slug> is not replaced, bash stops with a syntax error here; that is intended.
+set -e
+DS=/kaggle/input/datasets/fkrr035/<slug>
+ls -l $DS $DS/aegis-qwen3-b2
+sha256sum -c - <<EOF
+c0f194c98bcca2081e29c0194b63ad4a204b5f03c55d2155305a6890e7117983  $DS/d35_prompts.jsonl
+dcccf54b0001658bc01b4b231ea810e4f5efd08d1113eb3810e917bf6629dbf6  $DS/aegis-qwen3-b2/adapter_model.safetensors
+593c6886d66eaf578cac8e41e6b36dbcbd89a1f940fd1da4f3e9f250454697ae  $DS/aegis-qwen3-b2/adapter_config.json
+EOF
+```
+
+```bash
+%%bash
+# D35-c. Two runs on the 12 prompts of D35, ChatML rendering, 4-bit, one GPU, greedy, 100 new tokens: adapter first, then base.
+#     `--save-text` is requested: the output files hold generated text and stay on the owner's machine (D30 item 3). The tool prints only counts.
+#     `set -e` stops at the first failure: report it, do not reorder or rerun on your own. Replace <slug> as in D35-b. Expected, HYPOTHETICAL
+#     (from B2): about 3 minutes of generation for the adapter and 1.4 minutes for the base; model download, loads and installs are UNKNOWN.
+set -e
+cd /kaggle/working
+mkdir -p d35
+export CUDA_VISIBLE_DEVICES=0
+DS=/kaggle/input/datasets/fkrr035/<slug>
+COMMON="--model-id Qwen/Qwen3-8B-Base --revision 49e3418fbbbca6ecbdf9608b4d22e5a407081db4 --load-4bit --max-new-tokens 100 \
+  --prompt-format chatml --save-text --prompts $DS/d35_prompts.jsonl"
+python Aegis-Core/scripts/eval_hf_behaviour.py $COMMON --adapter $DS/aegis-qwen3-b2 --out d35/adapter_chatml.json
+python Aegis-Core/scripts/eval_hf_behaviour.py $COMMON --out d35/base_chatml.json
+```
+
+```python
+# D35-d. Counts only (no model text is printed). The adapter run must show the weights hash of B2, else the assertion stops here.
+#     R1: training rows (d35-tr-*), adapter; R2: evaluation rows (d35-ev-*), adapter; R3: the same two groups for the base.
+#     `hit_eos_token` counts rows that reached a stop id. No verdict here: reading the rule is the owner's decision under D35 item 4.
+import json
+EXPECT = "dcccf54b0001658bc01b4b231ea810e4f5efd08d1113eb3810e917bf6629dbf6"
+for name in ("adapter_chatml", "base_chatml"):
+    d = json.load(open(f"/kaggle/working/d35/{name}.json", encoding="utf-8"))
+    rows = d["files"]["d35_prompts.jsonl"]["rows"]
+    print(name, "seconds", d["seconds"], "rows", len(rows), "weights_sha256", d.get("adapter", {}).get("weights_sha256"))
+    if name.startswith("adapter"):
+        assert d["adapter"]["weights_sha256"] == EXPECT, "adapter weights differ from B2"
+    for grp in ("d35-tr-", "d35-ev-"):
+        g = [r for r in rows if r["id"].startswith(grp)]
+        print("  ", grp, "rows", len(g), "hit_eos_token", sum(bool(r["hit_eos_token"]) for r in g),
+              "tokens", [r["tokens"] for r in g], "cut_at_turn", sum(bool(r["cut_at_turn"]) for r in g))
+!sha256sum /kaggle/working/d35/*.json
+```
+
+```python
 # 5. Training. Do NOT run before the owner declares the Phase 1 gate cleared.
 !python Aegis-Core/scripts/train_qlora_sft.py --confirm-phase1-gate-cleared \
   --train /kaggle/input/<your-private-dataset>/contrast_train.jsonl \
@@ -188,3 +250,9 @@ and compare their sha256 with the ones printed by cells 4d and 4f. The evaluatio
 before it starts (if a file is not in the cloned repository, the owner must provide it another way). Record the manifest,
 the commit of cell 4d, the library versions, the Kaggle GPU hours, the `seconds` of each run and the comparison counts in docs/EXPERIMENTS.md
 and the result in D34; the descriptive measures M1 and M2 are not judged against the D15/D17 bands.
+
+After a D35 session: download `d35/adapter_chatml.json` and `d35/base_chatml.json` before the session ends (the exact steps in the Kaggle interface
+are NOT verified here) and compare their sha256 with the ones printed by cell D35-d. The two files hold generated text (`--save-text`): they stay on the owner's machine (D30 item 3)
+and are never committed; the text is described in the owner's own words or as counts. Record in docs/EXPERIMENTS.md the commit of cell D35-a, the library versions, the session time
+read at each point, the `seconds` of each run, the counts R1 to R3 and the result in D35. Whether the adapter folder loads from the read-only `/kaggle/input` path
+(it is only read) and whether the dataset upload keeps the folder layout of cell D35-b are NOT verified until the session.
